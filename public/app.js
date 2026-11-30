@@ -57,7 +57,123 @@ const LS='mp-simulateur-v3';
 let S=Object.assign({},DEF),PROFILE=null,WELCOME_PENDING=false;
 try{const r=JSON.parse(localStorage.getItem(LS)||'null');if(r&&r.state)S=Object.assign({},DEF,r.state)}catch(e){}
 if([30,35,45].includes(S.tauxHoraire))S.tauxHoraire=DEF.tauxHoraire;if([8,8.5].includes(S.valPal))S.valPal=DEF.valPal;   // anciennes valeurs par défaut → nouvelles
-const saveLocal=()=>{try{localStorage.setItem(LS,JSON.stringify({state:S}))}catch(e){}};
+const saveLocal=()=>{try{localStorage.setItem(LS,JSON.stringify({state:S}))}catch(e){}scSave()};
+
+/* ---------- simulations multiples : une par entité, par site ou par hypothèse ---------- */
+let SC={list:[],cur:null};
+const scSid=()=>(PROFILE&&PROFILE.sid)||'local';
+const scKey=()=>'mp-sc-v1:'+scSid();
+const scObj=(name,state)=>({id:uuid(),name,state:Object.assign({},DEF,state||{}),ts:Date.now()});
+const scCur=()=>SC.list.find(x=>x.id===SC.cur)||SC.list[0];
+const scName=()=>{const c=scCur();return c?c.name:''};
+const scSlug=()=>(scName()||'magicpallet').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+function scUniq(name,except){const used=new Set(SC.list.filter(x=>x.id!==except).map(x=>x.name.toLowerCase()));if(!used.has(name.toLowerCase()))return name;let i=2;while(used.has((name+' ('+i+')').toLowerCase()))i++;return name+' ('+i+')'}
+function scNextName(){const used=new Set(SC.list.map(x=>x.name.toLowerCase()));let i=SC.list.length+1;while(used.has('simulation '+i))i++;return 'Simulation '+i}
+function scStore(){try{localStorage.setItem(scKey(),JSON.stringify(SC))}catch(e){}}
+function scSave(){const c=scCur();if(!c)return;c.state=Object.assign({},S);c.ts=Date.now();scStore();scPush(c)}
+const scTimers=new Map();
+function scPush(sc,now){
+  if(ADMIN||!PROFILE||!PROFILE.sid)return;
+  clearTimeout(scTimers.get(sc.id));
+  const run=()=>{fetch('/api/scenarios/'+sc.id,{method:'PUT',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({name:sc.name,inputs:sc.state})}).catch(()=>{})};
+  if(now)run();else scTimers.set(sc.id,setTimeout(run,1200));
+}
+function scRemoteDelete(id){if(ADMIN||!PROFILE||!PROFILE.sid)return;fetch('/api/scenarios/'+id,{method:'DELETE',credentials:'same-origin'}).catch(()=>{})}
+async function scInit(){
+  let local=false;
+  try{const r=JSON.parse(localStorage.getItem(scKey())||'null');if(r&&Array.isArray(r.list)&&r.list.length){SC=r;local=true}}catch(e){}
+  if(!local)SC={list:[],cur:null};
+  if(!ADMIN&&PROFILE&&PROFILE.sid){
+    try{const rs=await fetch('/api/scenarios',{credentials:'same-origin'});
+      if(rs.ok){const j=await rs.json(),have=new Set();
+        for(const sv of j.rows||[]){have.add(sv.id);const l=SC.list.find(x=>x.id===sv.id),t=Date.parse(sv.updated_at)||0;
+          if(!l)SC.list.push({id:sv.id,name:sv.name,state:Object.assign({},DEF,sv.inputs),ts:t});
+          else if(t>l.ts){l.name=sv.name;l.state=Object.assign({},DEF,sv.inputs);l.ts=t}}
+        SC.list.filter(x=>!have.has(x.id)).forEach(x=>scPush(x,true))}}catch(e){}
+  }
+  if(!SC.list.length){   // première simulation : l'état d'avant n'est repris qu'une seule fois par navigateur, jamais pour une autre identité
+    let first=true;try{first=!localStorage.getItem('mp-sc-migrated');localStorage.setItem('mp-sc-migrated','1')}catch(e){}
+    const o=scObj('Ma simulation',first?S:{});SC={list:[o],cur:o.id};scPush(o,true)}
+  if(!SC.list.some(x=>x.id===SC.cur))SC.cur=SC.list[0].id;
+  scApply();
+}
+function scApply(){
+  const c=scCur();if(!c)return;S=Object.assign({},DEF,c.state);
+  if([30,35,45].includes(S.tauxHoraire))S.tauxHoraire=DEF.tauxHoraire;if([8,8.5].includes(S.valPal))S.valPal=DEF.valPal;
+  for(const k in lastTracked)delete lastTracked[k];clearTimeout(simTimer);userTouched=false;scStore();
+  try{localStorage.setItem(LS,JSON.stringify({state:S}))}catch(e){}
+}
+function scRefresh(){const p=route();if(p==='simuler')viewSim();else if(p==='simulations')viewSims()}
+function scSwitch(id){
+  if(id!==SC.cur){scSave();SC.cur=id;scApply();Tr.log('scenario_switch',{scid:id,scn:scName()});scStore()}
+  renderNav();if(route()==='simuler')viewSim();else go('simuler');
+}
+function scCreate(name,copy){
+  scSave();name=scUniq(name);const o=scObj(name,copy?S:{});SC.list.push(o);SC.cur=o.id;scApply();
+  Tr.log('scenario_new',{scid:o.id,scn:name,copy:!!copy});scStore();scPush(o,true);renderNav();if(route()==='simuler')viewSim();else go('simuler');
+}
+function scDup(id){
+  const c=SC.list.find(x=>x.id===id);if(!c)return;if(id===SC.cur)scSave();
+  const o=scObj(scUniq(c.name+' (copie)'),c.state);SC.list.push(o);Tr.log('scenario_new',{scid:o.id,scn:o.name,copy:true});scStore();scPush(o,true);renderNav();viewSims();toast('Simulation dupliquée');
+}
+function scRename(id,name){
+  const c=SC.list.find(x=>x.id===id);if(!c)return;name=scUniq(name,id);if(c.name===name)return;
+  const from=c.name;c.name=name;Tr.log('scenario_rename',{scid:id,from,scn:name});scStore();scPush(c,true);renderNav();
+  if(route()==='simulations')viewSims();else scBar();
+}
+function scDel(id){
+  const i=SC.list.findIndex(x=>x.id===id);if(i<0)return;const was=SC.cur===id,name=SC.list[i].name;
+  SC.list.splice(i,1);Tr.log('scenario_delete',{scid:id,scn:name});scRemoteDelete(id);
+  if(!SC.list.length){const o=scObj('Ma simulation',{});SC.list.push(o);scPush(o,true)}
+  if(was){SC.cur=SC.list[Math.max(0,i-1)].id;scApply()}
+  scStore();renderNav();if(route()==='simulations')viewSims();else if(was)viewSim();
+}
+function scNameDialog(o){
+  openModal(`<h2>${esc(o.title)}</h2>${o.sub?`<p>${esc(o.sub)}</p>`:''}<form id="f-sc" style="display:flex;flex-direction:column;gap:14px"><label>Nom de la simulation<div class="inp"><input name="nm" maxlength="60" required value="${esc(o.value||'')}" autocomplete="off" placeholder="Ex. Entité Nord, Hypothèse prudente"></div></label>${o.extra||''}<button class="btn primary" type="submit">${esc(o.ok)}</button></form>`);
+  const f=$('#f-sc');f.nm.select();
+  f.addEventListener('submit',e=>{e.preventDefault();const v=f.nm.value.trim().slice(0,60);if(!v)return;closeModal();o.onOk(v,f)});
+}
+function scNewDialog(){
+  scNameDialog({title:'Nouvelle simulation',sub:'Une simulation par entité, par site ou par hypothèse : vous pouvez en créer autant que nécessaire.',value:scNextName(),ok:'Créer la simulation',
+    extra:`<div class="sc-opts"><label><input type="radio" name="src" value="new" checked><span>Partir de valeurs vierges</span></label><label><input type="radio" name="src" value="copy"><span>Partir d’une copie de « ${esc(scName())} »</span></label></div>`,
+    onOk:(v,f)=>scCreate(v,f.src.value==='copy')});
+}
+function scRenameDialog(id){const c=SC.list.find(x=>x.id===id);if(c)scNameDialog({title:'Renommer la simulation',value:c.name,ok:'Enregistrer',onOk:v=>scRename(id,v)})}
+function scDelDialog(id){
+  const c=SC.list.find(x=>x.id===id);if(!c)return;
+  openModal(`<h2>Supprimer cette simulation ?</h2><p>« ${esc(c.name)} » sera définitivement supprimée. Vous ne pourrez pas la retrouver.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost" id="sc-no" type="button">Annuler</button><button class="btn danger" id="sc-yes" type="button">${ic('trash',16)}<span>Supprimer</span></button></div>`);
+  $('#sc-no').addEventListener('click',closeModal);$('#sc-yes').addEventListener('click',()=>{closeModal();scDel(id)});
+}
+function scBar(){
+  const w=$('#scn-w');if(!w)return;
+  if(!SC.list.length){w.hidden=true;return}
+  w.hidden=false;$('#scn-n').textContent=scName();
+  const it=(a,i,t)=>`<button class="am-i" role="menuitem" type="button" data-a="${a}">${ic(i,14)}<span>${t}</span></button>`;
+  $('#scn-m').innerHTML=SC.list.map(x=>`<button class="am-i" role="menuitem" type="button" data-sc="${x.id}">${x.id===SC.cur?ic('check',14):'<i class="ic0"></i>'}<span>${esc(x.name)}</span></button>`).join('')+'<div class="am-sep"></div>'+it('new','plus','Nouvelle simulation')+it('ren','gear','Renommer cette simulation')+it('all','grid','Mes simulations');
+}
+function bindScBar(){
+  const b=$('#scn-b'),m=$('#scn-m');if(!b)return;
+  b.addEventListener('click',e=>{e.stopPropagation();m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden))});
+  m.addEventListener('click',e=>{const x=e.target.closest('button');if(!x)return;m.hidden=true;b.setAttribute('aria-expanded','false');
+    if(x.dataset.sc)scSwitch(x.dataset.sc);else if(x.dataset.a==='new')scNewDialog();else if(x.dataset.a==='ren')scRenameDialog(SC.cur);else if(x.dataset.a==='all')go('simulations')});
+  scBar();
+}
+document.addEventListener('click',()=>{const m=$('#scn-m');if(m&&!m.hidden){m.hidden=true;const b=$('#scn-b');if(b)b.setAttribute('aria-expanded','false')}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=$('#scn-m');if(m&&!m.hidden){m.hidden=true;const b=$('#scn-b');if(b){b.setAttribute('aria-expanded','false');b.focus()}}}});
+function viewSims(){
+  const cards=SC.list.map(sc=>{
+    const st=Object.assign({},DEF,sc.state),c=calc(st),cur=sc.id===SC.cur;
+    return `<article class="sc-c${cur?' cur':''}"><div class="sc-h"><h3 title="${esc(sc.name)}">${esc(sc.name)}</h3>${cur?'<span class="chip">En cours</span>':''}</div>
+      <dl class="sc-m"><div><dt>Palettes par an</dt><dd>${nf.format(Math.round(+st.volume||0))}</dd></div><div><dt>Sites</dt><dd>${nf.format(+st.sites||0)}</dd></div><div><dt>Gain net par an</dt><dd class="${c.hasG?(c.net>=0?'pos':'neg'):''}">${c.hasG?sgnR(c.net):'À compléter'}</dd></div></dl>
+      <p class="sc-u">Modifiée ${ago(new Date(sc.ts||Date.now()).toISOString())}</p>
+      <div class="sc-a"><button class="btn primary sm" type="button" data-a="open" data-id="${sc.id}">Ouvrir</button><button class="btn ghost sm" type="button" data-a="ren" data-id="${sc.id}">Renommer</button><button class="btn ghost sm" type="button" data-a="dup" data-id="${sc.id}">Dupliquer</button><button class="btn ghost sm" type="button" data-a="del" data-id="${sc.id}" aria-label="Supprimer ${esc(sc.name)}">${ic('trash',14)}</button></div></article>`}).join('');
+  $('#view').innerHTML=`<div class="hero-t"><div class="sc-top"><h1>Mes simulations</h1><button class="btn primary" type="button" data-a="new">${ic('plus',16)}<span>Nouvelle simulation</span></button></div>
+    <p class="sc-sub">Une simulation par entité, par site ou par hypothèse. Ouvrez-les, renommez-les, dupliquez-les ou supprimez-les : chacune garde ses propres valeurs.</p></div>
+    <div class="sc-grid">${cards}</div>`;
+  $$('#view [data-a]').forEach(b=>b.addEventListener('click',()=>{const a=b.dataset.a,id=b.dataset.id;
+    if(a==='new')scNewDialog();else if(a==='open')scSwitch(id);else if(a==='ren')scRenameDialog(id);else if(a==='dup')scDup(id);else if(a==='del')scDelDialog(id)}));
+}
+
 
 /* ---------- modules verrouillés ---------- */
 const MODS={
@@ -72,13 +188,13 @@ const MODS={
  parametres:{g:'Administrer',n:'Mes paramètres',i:'gear',p:'Votre compte et vos préférences',pts:['Votre profil et vos coordonnées','Votre mot de passe et la sécurité de votre compte','Votre langue et vos préférences d’affichage','Vos préférences de notifications par e-mail'],m:'list'},
  aides:{g:'Administrer',n:'Aides',i:'help',p:'Tout pour démarrer vite',pts:['Guides pas à pas et documentation','Documentation de l’API pour vos équipes informatiques','Contact direct avec l’équipe MagicPallet'],m:'list'}
 };
-const PAGES={simuler:'Simuler mes économies',suivi:'Suivi des prospects'};
+const PAGES={simuler:'Simuler mes économies',simulations:'Mes simulations',suivi:'Suivi des prospects'};
 
 /* ---------- suivi (envoi au serveur) ---------- */
 const ADMIN=document.body.dataset.admin==='1',isAdmin=ADMIN;window.ACCT_WAIT=!ADMIN;
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)});
 const Tr={sid:uuid(),queue:[],active:0,hold:false,
- log(type,data){if(ADMIN)return;this.queue.push(Object.assign({t:Date.now(),type},data||{}));if(this.queue.length>200)this.queue.shift()},
+ log(type,data){if(ADMIN)return;const sx=(type==='input_change'||type==='simulation'||type==='stock_estimate')&&scName()?{scn:scName(),scid:SC.cur}:{};this.queue.push(Object.assign({t:Date.now(),type},data||{},sx));if(this.queue.length>200)this.queue.shift()},
  flush(final){
   if(ADMIN||!PROFILE||this.hold||(!this.queue.length&&!this.active))return;
   const evs=this.queue.splice(0,100),active=this.active,body=JSON.stringify({visit:this.sid,events:evs,active});this.active=0;
@@ -124,7 +240,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAcct()});
 
 const route=()=>{const h=(location.hash||'').slice(1);if(!h&&ADMIN)return'suivi';if(h==='demandes'&&isAdmin)return'suivi';return PAGES[h]&&(h!=='suivi'||isAdmin)?h:'simuler'};
 function renderNav(){
-  const cur=route(),cf=CFG.logoCarrefour;let h=`<div class="gl">${cf?`<span class="cfmini"><img src="${CF_IMG}" alt="" width="14" height="11"></span>`:''}Process palettes Carrefour</div><button class="${cur==='simuler'?'on':''}" data-go="simuler" title="Simuler le process palettes Carrefour" aria-label="Simuler mes économies, process palettes Carrefour">${cf?`<span class="ico-wrap">${ic('calc',20)}<i class="cfdot"><img src="${CF_IMG}" alt="" width="9" height="7"></i></span>`:ic('calc',20)}<span class="tx">Simuler mes économies</span></button>`;
+  const cur=route(),cf=CFG.logoCarrefour;let h=`<div class="gl">${cf?`<span class="cfmini"><img src="${CF_IMG}" alt="" width="14" height="11"></span>`:''}Process palettes Carrefour</div><button class="${cur==='simuler'?'on':''}" data-go="simuler" title="Simuler le process palettes Carrefour" aria-label="Simuler mes économies, process palettes Carrefour">${cf?`<span class="ico-wrap">${ic('calc',20)}<i class="cfdot"><img src="${CF_IMG}" alt="" width="9" height="7"></i></span>`:ic('calc',20)}<span class="tx">Simuler mes économies</span></button><button class="sub" type="button" data-act="newsim" title="Créer une nouvelle simulation" aria-label="Nouvelle simulation">${ic('plus',20)}<span class="tx">Nouvelle simulation</span></button><button class="sub ${cur==='simulations'?'on':''}" type="button" data-go="simulations" title="Mes simulations" aria-label="Mes simulations${SC.list.length>1?', '+SC.list.length:''}">${ic('grid',20)}<span class="tx">Mes simulations</span>${SC.list.length>1?`<i class="nb">${SC.list.length}</i>`:''}</button>`;
   let lg='';for(const [k,m] of Object.entries(MODS)){if(m.g!==lg){lg=m.g;h+=`<div class="gl">${esc(lg)}</div>`}h+=`<button data-lock="${k}" title="Réservé aux clients" aria-label="${esc(m.n)} (réservé aux clients)">${ic(m.i,20)}<span class="tx">${esc(m.s||m.n)}</span><span class="lk">${ic('lock',13)}</span></button>`}
   if(isAdmin)h+=`<div class="sep"></div><div class="gl">Administration</div><button class="${cur==='suivi'?'on':''}" data-go="suivi">${ic('shield',20)}<span class="tx">Suivi des prospects</span></button>`;
   $('#nav').innerHTML=h;
@@ -138,7 +254,7 @@ function render(){
   clearInterval(BO.poll);
   const p=route();document.title=(PAGES[p]||'MagicPallet')+' · MagicPallet';renderNav();closeDrawer();closeSide();$('#mbar').classList.toggle('off',p!=='simuler');
   Tr.log('page_view',{page:p});
-  if(p==='suivi')viewAdmin();else viewSim();
+  if(p==='suivi')viewAdmin();else if(p==='simulations')viewSims();else viewSim();
   scrollTo(0,0);
 }
 addEventListener('hashchange',render);
@@ -221,7 +337,8 @@ function setupSteps(){
 function viewSim(){
   $('#view').innerHTML=`
   <div class="hero-t"><h1>Combien allez-vous économiser ?</h1>
-   <ul class="trust"><li>${CFG.logoCarrefour?'<span class="cfpill"><img src="'+CF_IMG+'" alt="Carrefour" width="25" height="20"></span>':ic('check',13)}Process intégré aux accords RSE de Carrefour</li><li>${ic('check',13)}100 % des entrepôts Carrefour en France</li></ul></div>
+   <ul class="trust"><li>${CFG.logoCarrefour?'<span class="cfpill"><img src="'+CF_IMG+'" alt="Carrefour" width="25" height="20"></span>':ic('check',13)}Process intégré aux accords RSE de Carrefour</li><li>${ic('check',13)}100 % des entrepôts Carrefour en France</li></ul>
+   <div class="scn-w" id="scn-w" hidden><span class="scn-l">Simulation</span><button type="button" class="scn-b" id="scn-b" aria-haspopup="menu" aria-expanded="false" title="Changer de simulation"><span id="scn-n"></span>${ic('chev',13)}</button><div class="acct-m scn-m" id="scn-m" role="menu" hidden></div></div></div>
   <nav class="steps" id="steps" aria-label="Étapes de la simulation"><button type="button" data-s="sec-flux"><i>1</i>Votre situation</button><button type="button" data-s="sec-mp"><i>2</i>Votre tarif</button><button type="button" data-s="sec-cad"><i>3</i>Votre cadencier</button><button type="button" data-s="sec-couts"><i>4</i>Pour affiner</button></nav>
   <div class="sim"><div>
     <section class="panel" id="sec-flux"><h2>Votre situation</h2>
@@ -307,7 +424,7 @@ function viewSim(){
       <button class="btn ghost" id="b-export">${ic('download',16)}<span>Enregistrer ma simulation</span></button>
       <p class="fine">Estimation indicative, gains arrondis à la centaine d’euros. Elle ne constitue pas une proposition ferme.</p>
     </div></div></aside></div>`;
-  initTouched();buildStair();bindSim();syncInputs();update();setupSteps();
+  initTouched();buildStair();bindSim();syncInputs();update();setupSteps();bindScBar();
   if(window.IntersectionObserver){if(window._io)window._io.disconnect();window._io=new IntersectionObserver(es=>$('#mbar').classList.toggle('hide',es[0].isIntersecting),{threshold:.12});window._io.observe($('#res'))}
   $('#mb-go').onclick=()=>$('#res').scrollIntoView({behavior:reduceMotion?'auto':'smooth',block:'start'});
 }
@@ -457,12 +574,12 @@ function update(k){
 function csvEsc(v){v=String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
 async function exportCsv(){
   if(!(PROFILE&&PROFILE.first)){openWelcome(()=>exportCsv(),'export');return}
-  const r=calc(S),rows=[['Paramètre','Valeur']];
+  const r=calc(S),rows=[['Simulation',scName()||'Simulation'],[],['Paramètre','Valeur']];
   for(const k of ['volume','sites','transporteurs','entrepots','gestion','heures','stock','urgence','perdues','valPal','tauxHoraire','taux']){const v=k==='stock'?r.stock:k==='gestion'?(r.hasG?r.g:'non renseigné'):S[k];rows.push([FIELDS[k][0],v])}
   rows.push([],['Résultat','Montant annuel (€)'],['Gestion palettes facturée',Math.round(r.it.gestion)],['Temps de suivi',Math.round(r.it.temps)],['Stock immobilisé',Math.round(r.it.stock)],['Achats d’urgence',Math.round(r.it.urgence)],['Palettes non récupérées',Math.round(r.it.perdues)],['Total coûts actuels',Math.round(r.total)],
    ['Relocalisation MagicPallet',Math.round(r.mp.reloc)],['Abonnement – usage de la plateforme',Math.round(r.mp.logiciel)],['Abonnement – consolidation et avance',Math.round(r.mp.conso)],['Total MagicPallet',Math.round(r.mp.total)],['Tarif de relocalisation (€ HT / palette)',r.mp.unit.toFixed(2)],['Abonnement – usage de la plateforme (€ HT / mois)',r.mp.logM],['Abonnement – consolidation et avance (€ HT / mois)',r.mp.conM],['Livraisons pleines de '+CFG.seuil+' palettes par an',cadence(S).D],['Intervalle moyen entre deux livraisons (jours)',isFinite(cadence(S).interval)?cadence(S).interval.toFixed(1):''],['Gain net estimé',r.hasG?Math.round(r.net):'à calculer'],['Seuil de rentabilité (€ / palette)',r.seuil.toFixed(2)]);
   Tr.log('export');
-  try{const blob=new Blob(['\ufeff'+rows.map(x=>x.map(csvEsc).join(';')).join('\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='simulation-magicpallet.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('Simulation enregistrée')}catch(e){toast('Enregistrement indisponible')}
+  try{const blob=new Blob(['\ufeff'+rows.map(x=>x.map(csvEsc).join(';')).join('\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='simulation-'+scSlug()+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('Simulation enregistrée')}catch(e){toast('Enregistrement indisponible')}
 }
 
 /* ---------- tiroir, modales ---------- */
@@ -487,7 +604,7 @@ function openTeaser(k){
 }
 function openModal(html,locked){const own=locked||html.includes('id="mx"');$('#modal').innerHTML=`<div class="mbox">${own?'':`<button class="x" type="button" id="mx" aria-label="Fermer" style="all:unset;cursor:pointer;position:absolute;top:16px;right:16px;padding:8px;color:var(--muted)">${ic('x',18)}</button>`}${html}</div>`;if(!own)$('#mx').addEventListener('click',closeModal);$('#modal').classList.add('on');$('#scrim').classList.add('on');const f=$('#modal input,#modal textarea');if(f)f.focus()}
 function closeModal(){$('#modal').classList.remove('on');if(!$('#drawer').classList.contains('on'))$('#scrim').classList.remove('on')}
-async function saveProfile(body){const r=await fetch('/api/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),credentials:'same-origin'});if(!r.ok)throw 0;PROFILE=(await r.json()).profile;WELCOME_PENDING=false;Tr.hold=false;Tr.log('profile_set');Tr.flush()}
+async function saveProfile(body){const r=await fetch('/api/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),credentials:'same-origin'});if(!r.ok)throw 0;PROFILE=(await r.json()).profile;WELCOME_PENDING=false;Tr.hold=false;await scInit();scRefresh();Tr.log('profile_set');Tr.flush()}
 let GATED=false;
 function gate(){GATED=true;document.body.classList.add('gated');['.main','#side'].forEach(s=>{const e=document.querySelector(s);if(e)e.inert=true});openWelcome(null,'gate')}
 function ungate(){GATED=false;document.body.classList.remove('gated');['.main','#side'].forEach(s=>{const e=document.querySelector(s);if(e)e.inert=false})}
@@ -537,7 +654,8 @@ let tt=null;function toast(m){const t=$('#toast');t.textContent=m;t.classList.ad
 $('#scrim').addEventListener('click',()=>{if(WELCOME_PENDING||GATED)return;closeDrawer();closeModal()});
 $('#modal').addEventListener('click',e=>{if(GATED)return;if(e.target.id==='modal')closeModal()});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!WELCOME_PENDING&&!GATED){closeDrawer();closeModal()}});
-$('#nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.go)go(b.dataset.go);else if(b.dataset.lock){closeSide();openTeaser(b.dataset.lock)}});
+$('#nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.go)go(b.dataset.go);else if(b.dataset.act==='newsim'){closeSide();scNewDialog()}else if(b.dataset.lock){closeSide();openTeaser(b.dataset.lock)}});
+$('#nav').addEventListener('scroll',function(){if(this.scrollLeft)this.scrollLeft=0});   // le menu étroit ne doit jamais défiler sur le côté (les icônes disparaîtraient)
 $('#b-side-contact').addEventListener('click',()=>{closeSide();openContact('general')});
 $('#tb-talk').addEventListener('click',()=>openContact('general'));
 function openSide(){$('#side').classList.add('on');$('#side-scrim').classList.add('on')}
@@ -553,7 +671,11 @@ const EVT=e=>{const f=k=>FIELDS[k]?FIELDS[k][0]:k,fv=(k,v)=>FIELDS[k]?FIELDS[k][
   case'profile_set':return'Renseigne son profil';
   case'page_view':return`Consulte « ${esc(PAGES[e.page]||e.page)} »`;
   case'input_change':return`Modifie « ${esc(f(e.k))} » : ${e.from==null?'–':esc(fv(e.k,e.from))} → <b>${esc(fv(e.k,e.to))}</b>`;
-  case'simulation':return`Simulation : gain net <b>${sgn(e.net)}</b> par an, seuil ${eur2(e.seuil)}${e.inputs?` · ${nf.format(+e.inputs.volume||0)} palettes, ${+e.inputs.sites||0} sites, ${+e.inputs.gestion>0?eur2(+e.inputs.gestion)+' / palette':'coût non saisi'}`:''}`;
+  case'scenario_new':return`Crée la simulation « ${esc(e.scn)} »${e.copy?' (copie de la simulation en cours)':''}`;
+  case'scenario_rename':return`Renomme une simulation : « ${esc(e.from)} » → « ${esc(e.scn)} »`;
+  case'scenario_delete':return`Supprime la simulation « ${esc(e.scn)} »`;
+  case'scenario_switch':return`Ouvre la simulation « ${esc(e.scn)} »`;
+  case'simulation':return`Simulation${e.scn?' « '+esc(e.scn)+' »':''} : gain net <b>${sgn(e.net)}</b> par an, seuil ${eur2(e.seuil)}${e.inputs?` · ${nf.format(+e.inputs.volume||0)} palettes, ${+e.inputs.sites||0} sites, ${+e.inputs.gestion>0?eur2(+e.inputs.gestion)+' / palette':'coût non saisi'}`:''}`;
   case'stock_estimate':return'Utilise l’estimation du stock immobilisé';
   case'advanced_open':return e.what==='volume'?'Ouvre « Et si mon volume varie ? »':e.what==='incl'?'Consulte « Ce que comprend votre abonnement »':e.what==='stair'?'Consulte « Paliers de tarif »':(e.what||'').startsWith('horizon')?'Choisit l’horizon des économies ('+esc(e.what.slice(8))+' mois)':(e.what||'').startsWith('why')?'Consulte « Comment on estime ? » ('+esc(e.what.slice(4))+')':'Ouvre les hypothèses avancées';
   case'locked_click':return`Clique sur le menu verrouillé « ${esc(MODS[e.module]?MODS[e.module].n:e.module)} »`;
@@ -620,7 +742,7 @@ function drawProspects(){
    <span style="flex:1"></span><button class="btn primary sm" id="bo-inv">${ic('userplus',14)}<span>Nouvelle invitation</span></button><a class="btn ghost sm" href="/api/admin/export.csv" download>${ic('download',14)}<span>Exporter</span></a></div>
   ${vis.length?`<div class="tbl-w"><table class="tbl"><thead><tr><th>Prospect</th><th>Intérêt</th><th>Dernière activité</th><th>Visites</th><th>Temps actif</th><th>Simulations</th><th>Menus verrouillés</th><th>Dernier gain simulé</th></tr></thead><tbody>
   ${vis.map(r=>{const lk=Object.entries(r.locked_by||{}).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`${esc(MODS[k]?MODS[k].n:k)} ×${n}`).join(', ')||'–';
-   return `<tr class="r" tabindex="0" data-id="${esc(r.id)}"><td class="who"><b>${esc(nm(r))}</b><small>${esc(r.company||'–')}</small>${r.open_req?`<span class="rq${r.new_req?' new':''}">${ic('phone',11)}${r.new_req?'Rappel à faire':'Demande en cours'}</span>`:''}</td><td><span class="sc ${r.score.label}">${ic('fire',12)}${r.score.total} · ${{hot:'Chaud',warm:'Tiède',cold:'Froid'}[r.score.label]}</span></td><td>${dt(r.last_seen)}</td><td>${r.visits}</td><td>${dur(r.active_seconds)}</td><td>${r.sims}</td><td>${lk}</td><td>${r.last_sim?`<b class="${r.last_sim.net>=0?'pos':'neg'}">${sgn(r.last_sim.net)}</b>`:'–'}</td></tr>`}).join('')}</tbody></table></div>`
+   return `<tr class="r" tabindex="0" data-id="${esc(r.id)}"><td class="who"><b>${esc(nm(r))}</b><small>${esc(r.company||'–')}</small>${r.scn_count>1?`<small class="scn-n">${r.scn_count} simulations nommées</small>`:''}${r.open_req?`<span class="rq${r.new_req?' new':''}">${ic('phone',11)}${r.new_req?'Rappel à faire':'Demande en cours'}</span>`:''}</td><td><span class="sc ${r.score.label}">${ic('fire',12)}${r.score.total} · ${{hot:'Chaud',warm:'Tiède',cold:'Froid'}[r.score.label]}</span></td><td>${dt(r.last_seen)}</td><td>${r.visits}</td><td>${dur(r.active_seconds)}</td><td>${r.sims}</td><td>${lk}</td><td>${r.last_sim?`<b class="${r.last_sim.net>=0?'pos':'neg'}">${sgn(r.last_sim.net)}</b>`:'–'}</td></tr>`}).join('')}</tbody></table></div>`
   :`<div class="empty">${rows.length?'Aucun prospect dans ce filtre.':'Aucune activité pour le moment. Créez une invitation pour envoyer un lien personnel à un prospect.'}</div>`}`;
   $$('#bo [data-f]').forEach(b=>b.addEventListener('click',()=>{BO.filter=b.dataset.f;drawBO()}));
   $$('#bo tr.r').forEach(tr=>{const o=()=>openProspect(tr.dataset.id);tr.addEventListener('click',o);tr.addEventListener('keydown',e=>{if(e.key==='Enter')o()})});
@@ -638,12 +760,12 @@ function openInvite(){
       $('#inv-copy').addEventListener('click',()=>copyText(j.url));$('#inv-ok').addEventListener('click',closeModal);loadBO()}catch(err){toast('Création impossible')}});
 }
 async function copyText(t){try{await navigator.clipboard.writeText(t);toast('Lien copié')}catch(e){const i=$('#inv-url');if(i){i.select();toast('Sélectionné : copiez avec Ctrl+C')}}}
-function simBlock(l){
+function simBlock(l,title){
   const i=l.inputs||{},c=calc(i),D=(a,b)=>`<span>${a}</span><span>${b}</span>`,N=x=>nf.format(Math.round(+x||0));
   const g=+i.gestion>0?`${eur2(+i.gestion)} / palette`:'non renseigné';
   const stock=i.stockAuto?`${N(c.stock)} palettes (estimation : ${i.transporteurs||'?'} transporteurs × ${i.entrepots||'?'} entrepôts)`:`${N(c.stock)} palettes (saisi)`;
   const diff=Math.abs(c.total-l.total)>1||Math.abs(c.mp.total-l.mpTotal)>1;
-  return `<div><h4 style="margin:0 0 8px">Dernière simulation : ce qu’il a saisi</h4><div class="bk">${[
+  return `<div><h4 style="margin:0 0 8px">${title?esc(title)+' : ce qu’il a saisi':'Dernière simulation : ce qu’il a saisi'}</h4><div class="bk">${[
     D('Palettes livrées chez Carrefour',N(i.volume)+' / an'),D('Sites d’expédition',N(i.sites)),D('Facturé par ses transporteurs',g),
     D('Temps de suivi',(+i.heures||0)+' h / mois'),D('Stock immobilisé',stock),D('Achats d’urgence',N(i.urgence)+' palettes / an'),D('Palettes jamais récupérées',String(+i.perdues||0).replace('.',',')+' %'),
     D('Hypothèses',`palette ${eur2(+i.valPal||0)} · ${eur2(+i.tauxHoraire||0)} / h · capital ${+i.taux||0} % · stockage ${+i.fraisStock||0} %`)].join('')}</div></div>
@@ -655,14 +777,20 @@ function simBlock(l){
     `<span><b>Gain net</b></span><span class="${l.net>=0?'pos':'neg'}"><b>${sgn(l.net)}</b></span>`].join('')}</div>
    ${diff?'<p class="hint" style="margin:6px 0 0">Les tarifs ont changé depuis cette simulation : le détail est recalculé avec la grille actuelle.</p>':''}</div>`;
 }
+function scDrawer(list){
+  return `<div><h4 style="margin:0 0 8px">Simulations nommées (${list.length})</h4>${list.map((x,i)=>{
+    const inp=Object.assign({},DEF,x.inputs),c=calc(inp),l={inputs:inp,net:Math.round(c.net),total:Math.round(c.total),mpTotal:Math.round(c.mp.total)};
+    return `<details class="scn-d"${i===0?' open':''}><summary><b>${esc(x.name)}</b><span>${nf.format(Math.round(+inp.volume||0))} palettes · ${nf.format(+inp.sites||0)} sites · ${c.hasG?`<b class="${c.net>=0?'pos':'neg'}">${sgn(c.net)}</b>`:'à compléter'}</span><small>modifiée ${ago(x.updated_at)}</small></summary>${simBlock(l,x.name)}</details>`}).join('')}</div>`;
+}
 async function openProspect(id){
   const s=BO.rows.find(r=>r.id===id);if(!s)return;const sc=s.score,l=s.last_sim;
   openDrawer(`<span class="tag">${ic('fire',12)}Intérêt ${sc.total} / 100</span><h2>${esc(nm(s))}</h2><p style="margin:-6px 0 0;color:var(--muted)">${esc(s.company||'')}${s.email?' · '+esc(s.email):''}</p>
    <div><h4 style="margin:0 0 8px">Pourquoi ce score</h4><div class="bk">${sc.parts.map(p=>`<span>${esc(p[0])}</span><span>+${p[1]}</span>`).join('')}</div></div>
-   ${l?simBlock(l):''}
+   <div id="scn-d">${l?simBlock(l):''}</div>
    <div id="tl"><h4 style="margin:0 0 4px">Chronologie</h4><p class="hint">Chargement…</p></div><div id="acts" style="display:flex;flex-direction:column;gap:10px"></div>`);
   try{
    const d=await(await api('/api/admin/prospects/'+id)).json();
+   if(d.scenarios&&d.scenarios.length)$('#scn-d').innerHTML=scDrawer(d.scenarios);
    const evs=d.events.map(e=>Object.assign({},e.data,{type:e.type,t:Date.parse(e.at),sid:e.visit_id||'none'}));
    const by={};evs.forEach(e=>(by[e.sid]=by[e.sid]||[]).push(e));
    const html=Object.values(by).sort((a,b)=>a[0].t-b[0].t).map((g,i)=>`<div class="vis">Visite ${i+1} · ${dt(g[0].t)}</div><ul class="tl">${g.map(e=>`<li><time>${new Date(e.t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</time><span>${EVT(e)}</span></li>`).join('')}</ul>`).join('');
@@ -676,10 +804,12 @@ async function openProspect(id){
 /* ---------- démarrage ---------- */
 function showNotice(){Tr.hold=true;const n=document.createElement('div');n.className='notice';n.innerHTML=`<div><b>Bonjour ${esc(PROFILE.first)}, bienvenue.</b><span>MagicPallet conserve vos saisies et les pages consultées afin de préparer votre étude chiffrée. Suppression sur demande : ${CONTACT.mail}.</span></div><button class="btn primary sm" type="button">Compris</button>`;document.body.appendChild(n);const ok=()=>{n.remove();Tr.hold=false;Tr.flush()};n.querySelector('button').onclick=ok;window._noticeOk=ok}
 async function boot(){
-  if(ADMIN){window.ACCT_WAIT=false;renderNav();return}
+  if(ADMIN){window.ACCT_WAIT=false;await scInit();renderNav();return}
   let first=false;
   try{const j=await(await fetch('/api/me',{credentials:'same-origin'})).json();PROFILE=j.profile||null;first=!!j.firstVisit}catch(e){}
-  window.ACCT_WAIT=false;renderNav();
+  window.ACCT_WAIT=false;
+  if(PROFILE&&PROFILE.first&&PROFILE.company){await scInit();scRefresh()}
+  renderNav();
   if(PROFILE&&PROFILE.first&&PROFILE.company){if(first)showNotice();else Tr.flush()}else gate();
 }
 render();

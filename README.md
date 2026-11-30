@@ -35,6 +35,18 @@ En ligne de commande : `railway init`, `railway add -d postgres`, `railway up`, 
 - Deux homonymes de la même société avec des e-mails différents restent deux fiches distinctes.
 - Les doublons créés avant cette règle ne sont pas fusionnés : supprimez-les depuis `/admin`.
 
+## Simulations multiples
+
+Un visiteur peut créer autant de simulations qu'il le souhaite (jusqu'à 30) : une par entité, par site ou par hypothèse. Il les nomme lui-même, puis les ouvre, les renomme, les duplique ou les supprime.
+
+- **Dans la page** : une barre « Simulation » sous le titre permet de changer de simulation, d'en créer une nouvelle ou de renommer l'actuelle. Le menu de gauche ajoute « Nouvelle simulation » et « Mes simulations » sous « Simuler mes économies ». La page « Mes simulations » liste les cartes avec les palettes, les sites et le gain net de chacune.
+- **Chaque lien garde ses propres valeurs** : les simulations sont rangées par prospect (identifiant public `sid`, dérivé de l'identifiant interne), et non plus par navigateur. Deux liens d'invitation ouverts dans le même navigateur ne se mélangent plus.
+- **Sauvegarde** : dans le navigateur, et sur le serveur (table `scenarios`, enregistrement différé de 1,2 s). Un prospect qui revient sur un autre appareil retrouve ses simulations, dès qu'il s'identifie avec le même e-mail ou via son lien personnel.
+- **Reprise de l'existant** : l'état d'un visiteur déjà venu devient sa première simulation, « Ma simulation », une seule fois par navigateur.
+- **Back office** : la fiche prospect affiche « Simulations nommées » (une par simulation, avec le détail du calcul) et la liste des prospects indique le nombre de simulations nommées. La chronologie nomme la simulation concernée et trace les créations, renommages, suppressions et changements.
+- **API visiteur** : `GET /api/scenarios`, `PUT /api/scenarios/:id` (création ou mise à jour, saisies nettoyées et bornées), `DELETE /api/scenarios/:id`. Un visiteur ne peut ni lire, ni modifier, ni supprimer les simulations d'un autre.
+- **Export CSV** : le nom de la simulation figure dans le fichier et dans son nom.
+
 ## Fiche prospect
 
 La fiche d'un prospect affiche, pour sa dernière simulation, **toutes ses saisies** (volume, sites, coût facturé par ses transporteurs, heures de suivi, stock, achats d'urgence, palettes perdues, hypothèses) et le **détail du calcul** jusqu'au gain net. Chaque ligne « Simulation » de la chronologie rappelle le volume, les sites et le coût saisis.

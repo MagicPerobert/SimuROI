@@ -113,6 +113,34 @@ try {
     await call('/api/admin/prospects/' + pid, { method: 'DELETE', headers: auth });
     assert.equal((await list()).filter((r) => r.prospect.id === pid).length, 0); ok('suppression d’un prospect : ses demandes disparaissent aussi');
   }
+  { // simulations nommées : stockage, isolation, limites, vue administrateur
+    const J = (b) => ({ method: 'POST', body: JSON.stringify(b) }), PUT = (b) => ({ method: 'PUT', body: JSON.stringify(b) }), uid = () => crypto.randomUUID();
+    cookie = ''; const pr = await (await call('/api/profile', J({ first: 'Alice', last: 'Moreau', company: 'Groupe Y', email: 'alice@y.example' }))).json();
+    assert.match(pr.profile.sid, /^[0-9a-f]{16}$/); const cookieA = cookie;
+    assert.equal((await (await call('/api/me')).json()).profile.sid, pr.profile.sid); ok('identifiant public par prospect, stable');
+    const id1 = uid(), id2 = uid();
+    assert.equal((await call('/api/scenarios/' + id1, PUT({ name: 'Entité A', inputs: { volume: 100000, sites: '20', gestion: 1.2, valPal: 99999, evil: 'x', stockAuto: true } }))).status, 200);
+    assert.equal((await call('/api/scenarios/' + id2, PUT({ name: 'Entité B', inputs: { volume: 250000, sites: 45 } }))).status, 200);
+    let list = (await (await call('/api/scenarios')).json()).rows;
+    assert.equal(list.length, 2); assert.deepEqual(list.map((x) => x.name), ['Entité A', 'Entité B']);
+    assert.equal(list[0].inputs.sites, 20); assert.equal(list[0].inputs.valPal, 1000); assert.equal(list[0].inputs.evil, undefined); assert.equal(list[0].inputs.stockAuto, true); ok('création, liste et nettoyage des saisies');
+    await call('/api/scenarios/' + id1, PUT({ name: 'Entité A (renommée)', inputs: { volume: 120000 } }));
+    list = (await (await call('/api/scenarios')).json()).rows; assert.equal(list.length, 2); assert.equal(list[0].name, 'Entité A (renommée)'); assert.equal(list[0].inputs.volume, 120000); ok('renommer et modifier ne crée pas de doublon');
+    assert.equal((await call('/api/scenarios/' + uid(), PUT({ name: '  ', inputs: {} }))).status, 400); assert.equal((await call('/api/scenarios/pas-un-uuid', PUT({ name: 'x' }))).status, 404); ok('nom vide et identifiant invalide refusés');
+    cookie = ''; await call('/api/profile', J({ first: 'Bob', last: 'Petit', company: 'Autre société', email: 'bob@autre.example' }));
+    assert.equal((await call('/api/scenarios/' + id1, PUT({ name: 'Vol', inputs: {} }))).status, 404); assert.equal((await call('/api/scenarios/' + id1, { method: 'DELETE' })).status, 404);
+    assert.equal((await (await call('/api/scenarios')).json()).rows.length, 0); ok('un visiteur ne peut ni lire, ni modifier, ni supprimer les simulations d’un autre');
+    cookie = cookieA; assert.equal((await (await call('/api/scenarios')).json()).rows.length, 2);
+    for (let i = 0; i < 28; i++) await call('/api/scenarios/' + uid(), PUT({ name: 'S' + i, inputs: {} }));
+    assert.equal((await call('/api/scenarios/' + uid(), PUT({ name: 'de trop', inputs: {} }))).status, 400); ok('limite de 30 simulations par prospect');
+    await call('/api/track', J({ visit: uid(), events: [{ type: 'scenario_new', scn: 'Entité A', scid: id1 }, { type: 'simulation', scn: 'Entité A', inputs: { volume: 1 }, net: 1, total: 1, mpTotal: 0, seuil: 1 }] }));
+    const row = (await (await call('/api/admin/prospects', { headers: auth })).json()).rows.find((r) => r.company === 'Groupe Y');
+    assert.equal(row.scn_count, 30); const det = await (await call('/api/admin/prospects/' + row.id, { headers: auth })).json();
+    assert.equal(det.scenarios.length, 30); assert.ok(det.events.some((e) => e.type === 'scenario_new' && e.data.scn === 'Entité A')); ok('l’administrateur voit les simulations nommées et leurs événements');
+    assert.equal((await call('/api/scenarios/' + id2, { method: 'DELETE' })).status, 200); assert.equal((await (await call('/api/scenarios')).json()).rows.length, 29); ok('suppression d’une simulation');
+    await call('/api/admin/prospects/' + row.id, { method: 'DELETE', headers: auth });
+    assert.equal((await pool.query('SELECT COUNT(*)::int c FROM scenarios WHERE prospect_id = $1', [row.id])).rows[0].c, 0); ok('suppression d’un prospect : ses simulations disparaissent aussi');
+  }
   const bad = { Authorization: 'Basic ' + Buffer.from('admin:x').toString('base64') };
   for (let i = 0; i < 4; i++) assert.equal((await call('/api/admin/prospects', { headers: bad })).status, 401);
   assert.equal((await call('/api/admin/prospects', { headers: bad })).status, 429); ok('blocage après 5 échecs de connexion');

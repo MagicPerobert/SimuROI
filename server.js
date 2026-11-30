@@ -30,7 +30,7 @@ export async function migrate() {
 /* ---------- utilitaires ---------- */
 const COOKIE = 'mp_vid';
 const EVENT_TYPES = new Set(['page_view', 'profile_set', 'input_change', 'simulation', 'stock_estimate', 'advanced_open',
-  'locked_click', 'teaser_cta', 'export', 'contact_open', 'contact_request']);
+  'locked_click', 'teaser_cta', 'export', 'contact_open', 'contact_request', 'scenario_new', 'scenario_rename', 'scenario_delete', 'scenario_switch']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const newToken = () => crypto.randomBytes(18).toString('base64url');
 const cut = (v, n = 120) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
@@ -40,7 +40,9 @@ const identKey = (f, l, c) => [f, l, c].map(normText).join('|');
 const parseCookies = (h) => Object.fromEntries((h || '').split(';').map((s) => s.trim()).filter(Boolean)
   .map((s) => { const i = s.indexOf('='); return [s.slice(0, i), decodeURIComponent(s.slice(i + 1))]; }));
 const setVisitor = (res, token) => res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: isProd, maxAge: 365 * 864e5, path: '/' });
-const publicProfile = (p) => ({ first: p.first_name || '', last: p.last_name || '', company: p.company || '', email: p.email || '' });
+// Identifiant public d'un prospect : sert au navigateur à ranger ses simulations par lien, sans exposer l'identifiant interne.
+const sidOf = (id) => crypto.createHash('sha256').update('mp-sid:' + id).digest('hex').slice(0, 16);
+const publicProfile = (p) => ({ first: p.first_name || '', last: p.last_name || '', company: p.company || '', email: p.email || '', sid: sidOf(p.id) });
 async function visitorOf(req) {
   const t = parseCookies(req.headers.cookie)[COOKIE];
   if (!t || t.length > 64) return null;
@@ -67,7 +69,7 @@ export function scoreOf(r) {
 const AGG_SQL = `
 SELECT p.id, p.token, p.first_name, p.last_name, p.company, p.email, p.source, p.created_at, p.last_seen, p.active_seconds,
   COALESCE(a.sims,0)::int sims, COALESCE(a.fields,0)::int fields, COALESCE(a.locked_total,0)::int locked_total,
-  COALESCE(a.exported,false) exported, COALESCE(a.contacted,false) contacted, COALESCE(q.open_req,0)::int open_req, COALESCE(q.new_req,0)::int new_req,
+  COALESCE(a.exported,false) exported, COALESCE(a.contacted,false) contacted, COALESCE(q.open_req,0)::int open_req, COALESCE(q.new_req,0)::int new_req, COALESCE(sc.n,0)::int scn_count,
   (SELECT COUNT(*) FROM visits v WHERE v.prospect_id = p.id)::int visits,
   (SELECT COUNT(DISTINCT (v.started_at AT TIME ZONE 'Europe/Paris')::date) FROM visits v WHERE v.prospect_id = p.id)::int days,
   (SELECT jsonb_object_agg(m, n) FROM (SELECT data->>'module' m, COUNT(*) n FROM events WHERE prospect_id = p.id AND type = 'locked_click' GROUP BY 1) s) locked_by,
@@ -84,7 +86,8 @@ LEFT JOIN (
 ) a ON a.prospect_id = p.id
 LEFT JOIN (
   SELECT prospect_id, COUNT(*) FILTER (WHERE status <> 'done') open_req, COUNT(*) FILTER (WHERE status = 'new') new_req FROM requests GROUP BY prospect_id
-) q ON q.prospect_id = p.id`;
+) q ON q.prospect_id = p.id
+LEFT JOIN (SELECT prospect_id, COUNT(*) n FROM scenarios GROUP BY prospect_id) sc ON sc.prospect_id = p.id`;
 const aggRows = async (where = '', params = []) => {
   const { rows } = await pool.query(`${AGG_SQL} ${where} ORDER BY p.last_seen DESC`, params);
   return rows.map((r) => ({ ...r, locked_by: r.locked_by || {}, score: scoreOf(r) }));
@@ -165,7 +168,46 @@ app.post('/api/profile', limiter(20), jsonBody, wrap(async (req, res) => {
       'INSERT INTO prospects(token, first_name, last_name, company, email, ident_key) VALUES ($1,$2,$3,$4,NULLIF($5,\'\'),$6) RETURNING *', [newToken(), first, last, company, email, key]);
     p = rows[0]; setVisitor(res, p.token);
   }
-  res.json({ profile: { first, last, company, email } });   // on ne renvoie jamais l'e-mail enregistré d'une autre saisie
+  res.json({ profile: { first, last, company, email, sid: sidOf(p.id) } });   // on ne renvoie jamais l'e-mail enregistré d'une autre saisie
+}));
+
+const INPUT_LIMITS = { volume: [0, 1e9], sites: [0, 1000], gestion: [0, 1000], heures: [0, 10000], stock: [0, 1e8], urgence: [0, 1e8], perdues: [0, 100], transporteurs: [0, 1000], entrepots: [0, 1000], valPal: [0, 1000], tauxHoraire: [0, 1000], taux: [0, 100], fraisStock: [0, 100] };
+const cleanInputs = (i) => {
+  const out = {}; if (!i || typeof i !== 'object') return out;
+  for (const [k, [a, b]] of Object.entries(INPUT_LIMITS)) { if (i[k] === undefined || i[k] === null || i[k] === '') continue; const n = Number(i[k]); if (Number.isFinite(n)) out[k] = clamp(n, a, b); }
+  if (typeof i.stockAuto === 'boolean') out.stockAuto = i.stockAuto;
+  return out;
+};
+const MAX_SCENARIOS = 30;
+app.get('/api/scenarios', wrap(async (req, res) => {
+  noStore(res);
+  const p = await visitorOf(req);
+  if (!p) return res.status(401).json({ error: 'no_visitor' });
+  const { rows } = await pool.query('SELECT id, name, inputs, updated_at FROM scenarios WHERE prospect_id = $1 ORDER BY created_at', [p.id]);
+  res.json({ rows });
+}));
+app.put('/api/scenarios/:id', limiter(120), jsonBody, wrap(async (req, res) => {
+  const p = await visitorOf(req);
+  if (!p) return res.status(401).json({ error: 'no_visitor' });
+  if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'not_found' });
+  const b = req.body || {}, name = cut(b.name, 60);
+  if (!name) return res.status(400).json({ error: 'invalid' });
+  const others = await pool.query('SELECT COUNT(*)::int n FROM scenarios WHERE prospect_id = $1 AND id <> $2', [p.id, req.params.id]);
+  if (others.rows[0].n >= MAX_SCENARIOS) return res.status(400).json({ error: 'too_many' });
+  const { rows } = await pool.query(
+    `INSERT INTO scenarios(id, prospect_id, name, inputs) VALUES ($1,$2,$3,$4::jsonb)
+     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, inputs = EXCLUDED.inputs, updated_at = now() WHERE scenarios.prospect_id = EXCLUDED.prospect_id
+     RETURNING id`, [req.params.id, p.id, name, JSON.stringify(cleanInputs(b.inputs))]);
+  if (!rows[0]) return res.status(404).json({ error: 'not_found' });   // l'identifiant appartient à quelqu'un d'autre
+  res.json({ ok: true });
+}));
+app.delete('/api/scenarios/:id', limiter(120), wrap(async (req, res) => {
+  const p = await visitorOf(req);
+  if (!p) return res.status(401).json({ error: 'no_visitor' });
+  if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'not_found' });
+  const r = await pool.query('DELETE FROM scenarios WHERE id = $1 AND prospect_id = $2', [req.params.id, p.id]);
+  if (!r.rowCount) return res.status(404).json({ error: 'not_found' });
+  res.json({ ok: true });
 }));
 
 app.post('/api/track', limiter(120), jsonBody, wrap(async (req, res) => {
@@ -238,7 +280,8 @@ app.get('/api/admin/prospects/:id', wrap(async (req, res) => {
   if (!row) return res.status(404).json({ error: 'not_found' });
   const ev = await pool.query('SELECT type, data, at, visit_id FROM events WHERE prospect_id = $1 ORDER BY at, id LIMIT 2000', [req.params.id]);
   const vs = await pool.query('SELECT id, started_at FROM visits WHERE prospect_id = $1 ORDER BY started_at', [req.params.id]);
-  res.json({ prospect: row, link: `${baseUrl(req)}/p/${row.token}`, events: ev.rows, visits: vs.rows });
+  const sc = await pool.query('SELECT id, name, inputs, created_at, updated_at FROM scenarios WHERE prospect_id = $1 ORDER BY updated_at DESC', [req.params.id]);
+  res.json({ prospect: row, link: `${baseUrl(req)}/p/${row.token}`, events: ev.rows, visits: vs.rows, scenarios: sc.rows });
 }));
 
 app.post('/api/admin/invitations', jsonBody, wrap(async (req, res) => {

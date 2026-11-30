@@ -51,3 +51,14 @@ CREATE TABLE IF NOT EXISTS requests (
 );
 CREATE INDEX IF NOT EXISTS requests_status_idx ON requests (status, created_at);
 CREATE INDEX IF NOT EXISTS requests_prospect_idx ON requests (prospect_id);
+
+-- Simulations nommées d'un prospect (une par entité, par site ou par hypothèse).
+CREATE TABLE IF NOT EXISTS scenarios (
+  id          uuid PRIMARY KEY,                    -- généré par le navigateur
+  prospect_id uuid NOT NULL REFERENCES prospects(id) ON DELETE CASCADE,
+  name        text NOT NULL,
+  inputs      jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS scenarios_prospect_idx ON scenarios (prospect_id, created_at);
