@@ -117,6 +117,13 @@ try {
     const J = (b) => ({ method: 'POST', body: JSON.stringify(b) }), PUT = (b) => ({ method: 'PUT', body: JSON.stringify(b) }), uid = () => crypto.randomUUID();
     cookie = ''; const pr = await (await call('/api/profile', J({ first: 'Alice', last: 'Moreau', company: 'Groupe Y', email: 'alice@y.example' }))).json();
     assert.match(pr.profile.sid, /^[0-9a-f]{16}$/); const cookieA = cookie;
+    assert.equal(pr.profile.kind, ''); ok('sans réponse, le type d’entreprise reste vide');
+    { cookie = ''; const pk = await (await call('/api/profile', J({ first: 'Karim', last: 'Distri', company: 'Boissons Test', kind: 'distributeur' }))).json();
+      assert.equal(pk.profile.kind, 'distributeur'); assert.equal((await (await call('/api/me')).json()).profile.kind, 'distributeur');
+      const rowK = (await (await call('/api/admin/prospects', { headers: auth })).json()).rows.find((r) => r.company === 'Boissons Test'); assert.equal(rowK.kind, 'distributeur');
+      const px = await (await call('/api/profile', J({ first: 'Karim', last: 'Distri', company: 'Boissons Test', kind: 'autre-chose' }))).json(); assert.equal(px.profile.kind, 'distributeur');
+      const invK = await (await call('/api/admin/invitations', { method: 'POST', headers: auth, body: JSON.stringify({ first: 'Inv', last: 'Kind', company: 'Invitée', kind: 'industriel' }) })).json();
+      assert.equal((await (await call('/api/admin/prospects', { headers: auth })).json()).rows.find((r) => r.id === invK.id).kind, 'industriel'); ok('type d’entreprise : enregistré, relu, non écrasé par une valeur invalide, présent dans les invitations'); cookie = cookieA; }
     assert.equal((await (await call('/api/me')).json()).profile.sid, pr.profile.sid); ok('identifiant public par prospect, stable');
     const id1 = uid(), id2 = uid();
     assert.equal((await call('/api/scenarios/' + id1, PUT({ name: 'Entité A', inputs: { volume: 100000, sites: '20', gestion: 1.2, valPal: 99999, evil: 'x', stockAuto: true } }))).status, 200);
@@ -124,6 +131,14 @@ try {
     let list = (await (await call('/api/scenarios')).json()).rows;
     assert.equal(list.length, 2); assert.deepEqual(list.map((x) => x.name), ['Entité A', 'Entité B']);
     assert.equal(list[0].inputs.sites, 20); assert.equal(list[0].inputs.valPal, 1000); assert.equal(list[0].inputs.evil, undefined); assert.equal(list[0].inputs.stockAuto, true); ok('création, liste et nettoyage des saisies');
+    assert.equal((await call('/api/scenarios/' + id2, PUT({ name: 'Entité B', inputs: { volume: 250000, sites: 45, mode: 'restitution' } }))).status, 200);
+    assert.equal((await (await call('/api/scenarios')).json()).rows.find((x) => x.id === id2).inputs.mode, 'restitution');
+    assert.equal((await call('/api/scenarios/' + id2, PUT({ name: 'Entité B', inputs: { volume: 250000, mode: 'autre-chose' } }))).status, 200);
+    assert.equal((await (await call('/api/scenarios')).json()).rows.find((x) => x.id === id2).inputs.mode, undefined); ok('le type de simulation est accepté, et toute autre valeur est ignorée');
+    await call('/api/scenarios/' + id2, PUT({ name: 'Entité B', inputs: { volume: 250000, sites: 45 } }));
+    const tokR = (await (await call('/api/admin/invitations', { method: 'POST', headers: auth, body: JSON.stringify({ first: 'Dav', last: 'Id', company: 'France Boissons' }) })).json()).url.split('/p/')[1];
+    const rr = await fetch(base + '/p/' + tokR + '?mode=restitution', { redirect: 'manual' }); assert.equal(rr.headers.get('location'), '/?mode=restitution');
+    const rn = await fetch(base + '/p/' + tokR, { redirect: 'manual' }); assert.equal(rn.headers.get('location'), '/'); ok('le lien personnel conserve le type de simulation demandé');
     await call('/api/scenarios/' + id1, PUT({ name: 'Entité A (renommée)', inputs: { volume: 120000 } }));
     list = (await (await call('/api/scenarios')).json()).rows; assert.equal(list.length, 2); assert.equal(list[0].name, 'Entité A (renommée)'); assert.equal(list[0].inputs.volume, 120000); ok('renommer et modifier ne crée pas de doublon');
     assert.equal((await call('/api/scenarios/' + uid(), PUT({ name: '  ', inputs: {} }))).status, 400); assert.equal((await call('/api/scenarios/pas-un-uuid', PUT({ name: 'x' }))).status, 404); ok('nom vide et identifiant invalide refusés');

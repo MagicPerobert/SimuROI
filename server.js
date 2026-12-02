@@ -42,7 +42,7 @@ const parseCookies = (h) => Object.fromEntries((h || '').split(';').map((s) => s
 const setVisitor = (res, token) => res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: isProd, maxAge: 365 * 864e5, path: '/' });
 // Identifiant public d'un prospect : sert au navigateur à ranger ses simulations par lien, sans exposer l'identifiant interne.
 const sidOf = (id) => crypto.createHash('sha256').update('mp-sid:' + id).digest('hex').slice(0, 16);
-const publicProfile = (p) => ({ first: p.first_name || '', last: p.last_name || '', company: p.company || '', email: p.email || '', sid: sidOf(p.id) });
+const publicProfile = (p) => ({ first: p.first_name || '', last: p.last_name || '', company: p.company || '', email: p.email || '', kind: p.kind || '', sid: sidOf(p.id) });
 async function visitorOf(req) {
   const t = parseCookies(req.headers.cookie)[COOKIE];
   if (!t || t.length > 64) return null;
@@ -67,7 +67,7 @@ export function scoreOf(r) {
 }
 
 const AGG_SQL = `
-SELECT p.id, p.token, p.first_name, p.last_name, p.company, p.email, p.source, p.created_at, p.last_seen, p.active_seconds,
+SELECT p.id, p.token, p.first_name, p.last_name, p.company, p.email, p.source, p.created_at, p.last_seen, p.active_seconds, p.kind,
   COALESCE(a.sims,0)::int sims, COALESCE(a.fields,0)::int fields, COALESCE(a.locked_total,0)::int locked_total,
   COALESCE(a.exported,false) exported, COALESCE(a.contacted,false) contacted, COALESCE(q.open_req,0)::int open_req, COALESCE(q.new_req,0)::int new_req, COALESCE(sc.n,0)::int scn_count,
   (SELECT COUNT(*) FROM visits v WHERE v.prospect_id = p.id)::int visits,
@@ -131,7 +131,7 @@ app.get('/p/:token', wrap(async (req, res) => {
   const t = cut(req.params.token, 64);
   const { rows } = await pool.query('SELECT token FROM prospects WHERE token = $1', [t]);
   if (rows[0]) setVisitor(res, rows[0].token);
-  noStore(res); res.redirect(302, '/');
+  noStore(res); res.redirect(302, req.query.mode === 'restitution' ? '/?mode=restitution' : '/');
 }));
 
 const jsonBody = express.json({ limit: '64kb' });
@@ -150,7 +150,7 @@ app.post('/api/profile', limiter(20), jsonBody, wrap(async (req, res) => {
   const b = req.body || {};
   const first = cut(b.first, 80), last = cut(b.last, 80), company = cut(b.company, 120), email = cut(b.email, 160);
   if (first.length < 2 || last.length < 2 || company.length < 2 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return res.status(400).json({ error: 'invalid' });
-  const key = identKey(first, last, company);
+  const key = identKey(first, last, company), kind = b.kind === 'industriel' || b.kind === 'distributeur' ? b.kind : '';
   let p = await visitorOf(req), reused = false;
   if (!p) {
     // Même personne sur un autre navigateur ou après effacement des cookies : on la retrouve (même e-mail, ou même nom + société) au lieu de la dédoubler.
@@ -161,14 +161,14 @@ app.post('/api/profile', limiter(20), jsonBody, wrap(async (req, res) => {
   }
   if (p) {
     const { rows } = await pool.query(
-      'UPDATE prospects SET first_name=$2, last_name=$3, company=$4, ident_key=$6, email=COALESCE(NULLIF($5,\'\'), email) WHERE id=$1 RETURNING *', [p.id, first, last, company, email, key]);
+      'UPDATE prospects SET first_name=$2, last_name=$3, company=$4, ident_key=$6, kind=COALESCE(NULLIF($7,\'\'), kind), email=COALESCE(NULLIF($5,\'\'), email) WHERE id=$1 RETURNING *', [p.id, first, last, company, email, key, kind]);
     p = rows[0]; if (reused) setVisitor(res, p.token);
   } else {
     const { rows } = await pool.query(
-      'INSERT INTO prospects(token, first_name, last_name, company, email, ident_key) VALUES ($1,$2,$3,$4,NULLIF($5,\'\'),$6) RETURNING *', [newToken(), first, last, company, email, key]);
+      'INSERT INTO prospects(token, first_name, last_name, company, email, ident_key, kind) VALUES ($1,$2,$3,$4,NULLIF($5,\'\'),$6,NULLIF($7,\'\')) RETURNING *', [newToken(), first, last, company, email, key, kind]);
     p = rows[0]; setVisitor(res, p.token);
   }
-  res.json({ profile: { first, last, company, email, sid: sidOf(p.id) } });   // on ne renvoie jamais l'e-mail enregistré d'une autre saisie
+  res.json({ profile: { first, last, company, email, kind: p.kind || '', sid: sidOf(p.id) } });   // on ne renvoie jamais l'e-mail enregistré d'une autre saisie
 }));
 
 const INPUT_LIMITS = { volume: [0, 1e9], sites: [0, 1000], gestion: [0, 1000], heures: [0, 10000], stock: [0, 1e8], urgence: [0, 1e8], perdues: [0, 100], transporteurs: [0, 1000], entrepots: [0, 1000], valPal: [0, 1000], tauxHoraire: [0, 1000], taux: [0, 100], fraisStock: [0, 100] };
@@ -176,6 +176,7 @@ const cleanInputs = (i) => {
   const out = {}; if (!i || typeof i !== 'object') return out;
   for (const [k, [a, b]] of Object.entries(INPUT_LIMITS)) { if (i[k] === undefined || i[k] === null || i[k] === '') continue; const n = Number(i[k]); if (Number.isFinite(n)) out[k] = clamp(n, a, b); }
   if (typeof i.stockAuto === 'boolean') out.stockAuto = i.stockAuto;
+  if (i.mode === 'restitution' || i.mode === 'livraison') out.mode = i.mode;
   return out;
 };
 const MAX_SCENARIOS = 30;
@@ -288,9 +289,10 @@ app.post('/api/admin/invitations', jsonBody, wrap(async (req, res) => {
   const b = req.body || {};
   const first = cut(b.first, 80), last = cut(b.last, 80), company = cut(b.company, 120), email = cut(b.email, 160);
   if (!first && !company) return res.status(400).json({ error: 'invalid' });
+  const kind = b.kind === 'industriel' || b.kind === 'distributeur' ? b.kind : '';
   const { rows } = await pool.query(
-    "INSERT INTO prospects(token, first_name, last_name, company, email, source, ident_key) VALUES ($1,$2,$3,$4,NULLIF($5,''),'invitation',$6) RETURNING token, id",
-    [newToken(), first, last, company, email, identKey(first, last, company)]);
+    "INSERT INTO prospects(token, first_name, last_name, company, email, source, ident_key, kind) VALUES ($1,$2,$3,$4,NULLIF($5,''),'invitation',$6,NULLIF($7,'')) RETURNING token, id",
+    [newToken(), first, last, company, email, identKey(first, last, company), kind]);
   res.json({ id: rows[0].id, url: `${baseUrl(req)}/p/${rows[0].token}` });
 }));
 

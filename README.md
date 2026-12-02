@@ -47,6 +47,36 @@ Un visiteur peut créer autant de simulations qu'il le souhaite (jusqu'à 30) : 
 - **API visiteur** : `GET /api/scenarios`, `PUT /api/scenarios/:id` (création ou mise à jour, saisies nettoyées et bornées), `DELETE /api/scenarios/:id`. Un visiteur ne peut ni lire, ni modifier, ni supprimer les simulations d'un autre.
 - **Export CSV** : le nom de la simulation figure dans le fichier et dans son nom.
 
+## Première question : industriel ou distributeur
+
+Le formulaire d'accueil commence par « Vous êtes… » : **Industriel ou producteur** (je livre la distribution et je récupère mes palettes) ou **Distributeur** (je restitue des palettes à mes fournisseurs). La réponse est obligatoire pour un visiteur anonyme. Elle fixe le type de sa première simulation, est enregistrée sur le prospect (colonne `kind`) et s'affiche dans le back office, dans la liste et sur la fiche.
+
+- **Lien dédié aux distributeurs** : `https://simu.magicpallet.com/?mode=restitution` pré-sélectionne « Distributeur » (le visiteur peut changer). Aucune réponse n'est pré-sélectionnée sur le lien général.
+- **Liens personnels** : « Nouvelle invitation » demande le type d'entreprise ; il est enregistré et le lien conserve le mode.
+- **Même vocabulaire partout** : formulaire d'accueil, sélecteur de la page « Comment ça marche », création d'une simulation et badge « Distributeur » dans « Mes simulations ».
+- Un prospect qui a les deux rôles crée une simulation de chaque type (menu « Nouvelle simulation »).
+
+## Mode « restitution aux fournisseurs » (distributeurs)
+
+Le simulateur a deux types de simulation. Le type par défaut est celui de l'industriel qui livre la distribution. Le second s'adresse à un distributeur qui restitue des palettes à ses fournisseurs, par livraisons dédiées (les mises à disposition sont hors périmètre du coût, mais leurs soldes se suivent dans le logiciel).
+
+- **Quatre paramètres** : palettes restituées par an, nombre de sites, coût de transport ramené à la palette restituée (coût annuel total ÷ palettes livrées chez les fournisseurs), temps de suivi mensuel (× coût horaire, modifiable dans « Pour affiner »).
+- **Coût MagicPallet** : relocalisation (même grille par palier de volume que le mode industriel) + abonnement logiciel (même grille par nombre de sites, toujours inclus, sans option). Pas de consolidation ni d'avance dans ce mode. Exemple : 495 000 palettes et 70 sites = 519 750 € + 10 800 € = 530 550 € par an, rentable dès 1,07 € par palette.
+- **Ce qui change dans la page** : textes et libellés adaptés, jauge de 0,50 € à 3,50 €, pas de bandeau « fourchette habituelle » (aucune valeur de référence n'est affirmée), pas de Carrefour dans l'en-tête, pas de cadencier ni de stock, trois étapes au lieu de quatre. Le CO₂ évité garde les mêmes métriques (443 km évités par relocalisation × 1,06 kg de CO₂e par km).
+- **Choisir le type** : à la création d'une simulation (menu « Nouvelle simulation »), ou par le lien : `https://simu.magicpallet.com/?mode=restitution` pour un visiteur anonyme, et `/p/<token>?mode=restitution` pour un lien personnel. Dans `/admin`, « Nouvelle invitation » propose le type et ajoute le paramètre au lien.
+- **Chaque simulation garde son type** : « Mes simulations » affiche un badge « Restitution », la fiche prospect détaille le calcul propre à ce type, et la chronologie marque les saisies.
+
+## Page « Comment ça marche »
+
+Un bouton « Comment ça marche ? » en haut de la page du simulateur (à côté du sélecteur de simulation) ouvre une page pédagogique, faite de schémas animés plutôt que de texte.
+
+- **Deux récits** : « Je livre la distribution » (industriel qui livre Carrefour) et « Je restitue des palettes à mes fournisseurs » (distributeur). Un sélecteur en haut de la page permet de passer de l'un à l'autre ; elle s'ouvre sur le type de la simulation en cours.
+- **Contenu** : la situation d'aujourd'hui (un solde par couple, ou un camion et un solde par fournisseur), le solde unique avec MagicPallet, les trois étapes, le trajet des palettes (de bout en bout, ou échangées localement), puis « ce que ça change pour vous » avec deux boutons : simuler et en discuter.
+- **Chiffres repris** : 443 km évités par complet (même valeur que le CO₂ du simulateur) et 40 km de distance moyenne à un lieu de besoin (formulation du mail à France Boissons : à valider avant de l'afficher à d'autres prospects). Les exemples de soldes sont étiquetés « Exemple ».
+- **Accessibilité** : les animations (palettes qui circulent, barres qui se remplissent) sont désactivées si le visiteur demande moins de mouvement. La page est adaptée au mobile.
+- **Suivi** : l'ouverture de la page et le changement de récit apparaissent dans la chronologie du prospect.
+- **En mode restitution**, le menu de gauche n'affiche plus Carrefour : le groupe devient « Restitution aux fournisseurs ».
+
 ## Fiche prospect
 
 La fiche d'un prospect affiche, pour sa dernière simulation, **toutes ses saisies** (volume, sites, coût facturé par ses transporteurs, heures de suivi, stock, achats d'urgence, palettes perdues, hypothèses) et le **détail du calcul** jusqu'au gain net. Chaque ligne « Simulation » de la chronologie rappelle le volume, les sites et le coût saisis.
