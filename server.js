@@ -171,12 +171,13 @@ app.post('/api/profile', limiter(20), jsonBody, wrap(async (req, res) => {
   res.json({ profile: { first, last, company, email, kind: p.kind || '', sid: sidOf(p.id) } });   // on ne renvoie jamais l'e-mail enregistré d'une autre saisie
 }));
 
-const INPUT_LIMITS = { volume: [0, 1e9], sites: [0, 1000], gestion: [0, 1000], heures: [0, 10000], stock: [0, 1e8], urgence: [0, 1e8], perdues: [0, 100], transporteurs: [0, 1000], entrepots: [0, 1000], valPal: [0, 1000], tauxHoraire: [0, 1000], taux: [0, 100], fraisStock: [0, 100] };
+const INPUT_LIMITS = { volume: [0, 1e9], sites: [0, 1000], gestion: [0, 1000], heures: [0, 10000], stock: [0, 1e8], urgence: [0, 1e8], perdues: [0, 100], transporteurs: [0, 1000], entrepots: [0, 1000], valPal: [0, 1000], tauxHoraire: [0, 1000], taux: [0, 100], fraisStock: [0, 100], freinte: [0, 100] };
 const cleanInputs = (i) => {
   const out = {}; if (!i || typeof i !== 'object') return out;
   for (const [k, [a, b]] of Object.entries(INPUT_LIMITS)) { if (i[k] === undefined || i[k] === null || i[k] === '') continue; const n = Number(i[k]); if (Number.isFinite(n)) out[k] = clamp(n, a, b); }
   if (typeof i.stockAuto === 'boolean') out.stockAuto = i.stockAuto;
   if (i.mode === 'restitution' || i.mode === 'livraison') out.mode = i.mode;
+  if (i.supports === 'loue' || i.supports === 'eur') out.supports = i.supports;
   return out;
 };
 const MAX_SCENARIOS = 30;
