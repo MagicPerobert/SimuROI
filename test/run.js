@@ -135,6 +135,11 @@ try {
     assert.equal((await (await call('/api/scenarios')).json()).rows.find((x) => x.id === id2).inputs.mode, 'restitution');
     assert.equal((await call('/api/scenarios/' + id2, PUT({ name: 'Entité B', inputs: { volume: 250000, mode: 'autre-chose' } }))).status, 200);
     assert.equal((await (await call('/api/scenarios')).json()).rows.find((x) => x.id === id2).inputs.mode, undefined); ok('le type de simulation est accepté, et toute autre valeur est ignorée');
+    const idL = uid(); await call('/api/scenarios/' + idL, PUT({ name: 'Loueur', inputs: { volume: 150000, supports: 'loue', freinte: 2.8, stockAuto: true } }));
+    { const x = (await (await call('/api/scenarios')).json()).rows.find((y) => y.id === idL).inputs; assert.equal(x.supports, 'loue'); assert.equal(x.freinte, 2.8); assert.equal(x.stockAuto, true); }
+    await call('/api/scenarios/' + idL, PUT({ name: 'Loueur', inputs: { supports: 'autre', freinte: 500 } }));
+    { const x = (await (await call('/api/scenarios')).json()).rows.find((y) => y.id === idL).inputs; assert.equal(x.supports, undefined); assert.equal(x.freinte, 100); }
+    await call('/api/scenarios/' + idL, { method: 'DELETE' }); ok('palettes louées : type et freinte acceptés, valeurs invalides ignorées ou bornées');
     await call('/api/scenarios/' + id2, PUT({ name: 'Entité B', inputs: { volume: 250000, sites: 45 } }));
     const tokR = (await (await call('/api/admin/invitations', { method: 'POST', headers: auth, body: JSON.stringify({ first: 'Dav', last: 'Id', company: 'France Boissons' }) })).json()).url.split('/p/')[1];
     const rr = await fetch(base + '/p/' + tokR + '?mode=restitution', { redirect: 'manual' }); assert.equal(rr.headers.get('location'), '/?mode=restitution');
