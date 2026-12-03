@@ -82,8 +82,7 @@ try {
     assert.ok((await call('/api/me')).headers.get('set-cookie').includes('mp_vid=')); ok('cookie renouvelé à chaque visite (12 mois glissants)');
     cookie = ''; await call('/api/profile', id({ first: 'JEANNE', last: 'martin', company: 'fromagerie  lenoir', email: 'JM@LENOIR.EXAMPLE' }));
     assert.equal(cookie, tokenA); assert.equal(await count(), n0); ok('même e-mail (casse différente) : même personne, pas de doublon');
-    cookie = ''; const same = await (await call('/api/profile', id({ first: 'Jéanne', last: 'Martin', company: 'Fromagerie Lenoir' }))).json();
-    assert.equal(cookie, tokenA); assert.equal(await count(), n0); assert.equal(same.profile.email, ''); ok('même nom + société sans e-mail : retrouvée, e-mail enregistré non divulgué');
+    assert.equal((await call('/api/profile', id({ first: 'Jeanne', last: 'Martin', company: 'Fromagerie Lenoir' }))).status, 400); assert.equal(await count(), n0); ok('e-mail obligatoire : saisie sans e-mail refusée');
     cookie = ''; await call('/api/profile', id({ first: 'Jeanne', last: 'Martin', company: 'Fromagerie Lenoir', email: 'autre@lenoir.example' }));
     assert.notEqual(cookie, tokenA); assert.equal(await count(), n0 + 1); ok('homonyme avec un autre e-mail : personne distincte');
   }
@@ -118,10 +117,10 @@ try {
     cookie = ''; const pr = await (await call('/api/profile', J({ first: 'Alice', last: 'Moreau', company: 'Groupe Y', email: 'alice@y.example' }))).json();
     assert.match(pr.profile.sid, /^[0-9a-f]{16}$/); const cookieA = cookie;
     assert.equal(pr.profile.kind, ''); ok('sans réponse, le type d’entreprise reste vide');
-    { cookie = ''; const pk = await (await call('/api/profile', J({ first: 'Karim', last: 'Distri', company: 'Boissons Test', kind: 'distributeur' }))).json();
+    { cookie = ''; const pk = await (await call('/api/profile', J({ first: 'Karim', last: 'Distri', company: 'Boissons Test', email: 'karim@boissons.example', kind: 'distributeur' }))).json();
       assert.equal(pk.profile.kind, 'distributeur'); assert.equal((await (await call('/api/me')).json()).profile.kind, 'distributeur');
       const rowK = (await (await call('/api/admin/prospects', { headers: auth })).json()).rows.find((r) => r.company === 'Boissons Test'); assert.equal(rowK.kind, 'distributeur');
-      const px = await (await call('/api/profile', J({ first: 'Karim', last: 'Distri', company: 'Boissons Test', kind: 'autre-chose' }))).json(); assert.equal(px.profile.kind, 'distributeur');
+      const px = await (await call('/api/profile', J({ first: 'Karim', last: 'Distri', company: 'Boissons Test', email: 'karim@boissons.example', kind: 'autre-chose' }))).json(); assert.equal(px.profile.kind, 'distributeur');
       const invK = await (await call('/api/admin/invitations', { method: 'POST', headers: auth, body: JSON.stringify({ first: 'Inv', last: 'Kind', company: 'Invitée', kind: 'industriel' }) })).json();
       assert.equal((await (await call('/api/admin/prospects', { headers: auth })).json()).rows.find((r) => r.id === invK.id).kind, 'industriel'); ok('type d’entreprise : enregistré, relu, non écrasé par une valeur invalide, présent dans les invitations'); cookie = cookieA; }
     assert.equal((await (await call('/api/me')).json()).profile.sid, pr.profile.sid); ok('identifiant public par prospect, stable');

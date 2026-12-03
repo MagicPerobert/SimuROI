@@ -503,3 +503,313 @@ table.tbl tr.r:focus-visible{outline:3px solid var(--mint)}
 .ly .ly-c:nth-child(2) .ly-b{transition-delay:.12s}.ly .ly-c:nth-child(3) .ly-b{transition-delay:.24s}
 @media (prefers-reduced-motion:reduce){.ly-b{transition:none}}
 .ly .ly-c{display:block!important;height:170px!important}.ly .ly-u{height:128px;display:flex;flex-direction:column;justify-content:flex-end;min-height:0}.ly .ly-u b{margin-bottom:6px}
+
+/* ---- frise de saisie ---- */
+@property --fa{syntax:'<angle>';initial-value:0deg;inherits:false}
+.rail{display:flex;flex-direction:column}
+.fs{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:14px;scroll-margin-top:92px}
+.fs-sp{display:flex;flex-direction:column;align-items:center}
+.fs-n{position:relative;z-index:1;flex:none;width:36px;height:36px;margin-top:14px;border-radius:50%;display:grid;place-items:center;background:var(--card);border:2px solid var(--line);font:800 14px 'Plus Jakarta Sans','DM Sans',system-ui,sans-serif;color:var(--muted);transition:background .35s,border-color .35s,color .35s}
+.fs-n svg{position:absolute;width:18px;height:18px;opacity:0;transition:opacity .3s}
+.fs-n svg path{stroke-dasharray:24;stroke-dashoffset:24}
+.fs-n::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--mint);opacity:0;pointer-events:none}
+.fs-seg{flex:1;width:3px;margin-top:4px;background:var(--line);border-radius:3px;position:relative}
+.fs-seg i{position:absolute;left:0;right:0;top:0;height:0;border-radius:3px;background:linear-gradient(180deg,var(--mint),#2FB98F);transition:height .8s cubic-bezier(.3,.8,.3,1)}
+.fs-seg i::after{content:"";position:absolute;left:50%;bottom:-3px;width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:#fff;box-shadow:0 0 12px 3px var(--mint),0 0 26px 6px rgba(60,218,185,.5);opacity:0}
+.fs:last-child .fs-seg{display:none}
+.fs[data-s=done] .fs-n{background:linear-gradient(160deg,var(--mint),#2FB98F);border-color:transparent;color:transparent}
+.fs[data-s=done] .fs-n svg{opacity:1;stroke:#02075D}
+.fs[data-s=done] .fs-n svg path{stroke-dashoffset:0;transition:stroke-dashoffset .5s .25s ease-out}
+.fs[data-s=done] .fs-n::after{animation:fsburst .8s ease-out}
+.fs[data-s=done] .fs-seg i{height:calc(100% + 4px)}
+.fs[data-s=done] .fs-seg i::after{animation:fscomet .9s ease-out both}
+.fs[data-s=active] .fs-n{border-color:#2FB98F;color:var(--ink);animation:fspulse 2s infinite}
+@keyframes fspulse{0%{box-shadow:0 0 0 0 rgba(60,218,185,.45)}70%,100%{box-shadow:0 0 0 12px rgba(60,218,185,0)}}
+@keyframes fsburst{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(2.1)}}
+@keyframes fscomet{0%,70%{opacity:1}100%{opacity:0}}
+.fs-b{padding:6px 0 16px;min-width:0}
+.fs-c{background:var(--card);border:1.5px solid var(--line);border-radius:18px;padding:12px 18px;transition:box-shadow .3s}
+.fs[data-s=active] .fs-c{border-color:transparent;background:linear-gradient(var(--card),var(--card)) padding-box,conic-gradient(from var(--fa),var(--mint),#7C86E6 30%,#2FB98F 55%,var(--mint)) border-box;animation:fsspin 7s linear infinite;box-shadow:0 18px 44px -22px rgba(2,7,93,.5),0 0 0 6px rgba(60,218,185,.08)}
+@keyframes fsspin{to{--fa:360deg}}
+.fs-h{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:36px;cursor:pointer}
+.fs-h:focus-visible{outline:3px solid var(--mint);outline-offset:3px;border-radius:8px}
+.fs-h h3{flex:1;min-width:0;margin:0;font:800 16px/1.3 'Plus Jakarta Sans','DM Sans',system-ui,sans-serif}
+.fs-sum{font:700 14px 'Plus Jakarta Sans','DM Sans',system-ui,sans-serif;color:var(--mint-deep);white-space:nowrap}
+.fs:not([data-s=done]) .fs-sum,.fs:not([data-s=done]) .fs-ed{display:none}
+.fs-ed{font:600 12px 'DM Sans',system-ui,sans-serif;color:var(--muted)}
+.fs-imp{display:inline-flex;align-items:center;gap:6px;font:600 11.5px 'DM Sans',system-ui,sans-serif;color:var(--muted);white-space:nowrap}
+.fs-imp b{display:inline-flex;gap:2px}.fs-imp b i{width:5px;height:12px;border-radius:2px;background:var(--line)}
+.fs-imp[data-l="3"] b i,.fs-imp[data-l="2"] b i:nth-child(-n+2),.fs-imp[data-l="1"] b i:first-child{background:#2FB98F}
+.fs[data-s=done] .fs-imp{display:none}
+.fs-tag{font:600 11px 'DM Sans',system-ui,sans-serif;padding:3px 8px;border-radius:999px;background:var(--panel);color:var(--muted);white-space:nowrap}
+.fs[data-s=done] .fs-tag{display:none}
+.fs-m{display:grid;grid-template-rows:0fr;transition:grid-template-rows .45s cubic-bezier(.3,.8,.3,1)}
+.fs-m>div{overflow:hidden;min-height:0}
+.fs:not([data-s=active]) .fs-m>div{visibility:hidden;transition:visibility 0s .45s}
+.fs[data-s=active] .fs-m{grid-template-rows:1fr}
+.fs-in{padding:14px 2px 4px}
+.fs-in .card{background:none;border:0;box-shadow:none;padding:0}
+.fs-in .card.kc{padding:20px 4px 6px}
+.fs-in .card .ch h3{display:none}
+.fs-in .card .ch{margin-bottom:2px}
+.fs-in .cards{display:block}
+.fs-act{display:flex;align-items:center;gap:12px;margin-top:16px;flex-wrap:wrap}
+.fs-need{font-size:12.5px;color:var(--muted)}
+.fs-act .btn[disabled]{opacity:.45;cursor:not-allowed}
+.fr-rg{width:100%;margin:12px 0 2px;accent-color:#2FB98F}
+.fr-tk{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
+.fs-tpl-last .fs-in{padding-top:6px}
+@media (max-width:560px){.fs{grid-template-columns:34px minmax(0,1fr);column-gap:10px}.fs-n{width:30px;height:30px}.fs-c{padding:10px 14px}.fs-h{flex-wrap:wrap}.fs-h h3{flex-basis:calc(100% - 20px)}}
+.fs[data-key=gestion][data-s=active] .fs-c{animation:none;background:var(--card);border:1.5px solid var(--line);box-shadow:none}
+@media (prefers-reduced-motion:reduce){.fs *,.fs{animation:none!important}}
+
+/* ---- étape « prix » : mise en page resserrée ---- */
+.fs[data-key=gestion] .card.kc{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:6px 24px;align-items:center;padding:6px 2px 4px;background:none;box-shadow:none}
+.fs[data-key=gestion] .card.kc::before{display:none}
+.fs[data-key=gestion] .card.kc .ch{grid-column:1/-1;margin:0 0 6px}
+.fs[data-key=gestion] .card.kc .ch .bd{display:none}
+.fs[data-key=gestion] .card.kc .ch p{margin:0;font-size:14px;color:var(--muted)}
+.fs[data-key=gestion] .card.kc #w-gestion{grid-column:1;grid-row:2;height:84px;border-radius:20px;background:var(--card);border:2px solid var(--line);box-shadow:0 8px 24px -14px rgba(2,7,93,.35);padding:0 22px}
+.fs[data-key=gestion] .card.kc #w-gestion input{font-size:44px}
+.fs[data-key=gestion] .card.kc .gz{display:contents}
+.fs[data-key=gestion] .card.kc .gz-k{grid-column:2;grid-row:2;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 18px;border-radius:20px;background:linear-gradient(135deg,var(--mint-soft),color-mix(in srgb,var(--mint-soft) 40%,transparent));border:1px solid color-mix(in srgb,var(--mint) 35%,transparent);min-height:84px;justify-content:center}
+.fs[data-key=gestion] .card.kc .gz-k b{font-size:36px;line-height:1.05}
+.fs[data-key=gestion] .card.kc .gz-k span{font-size:13px;color:var(--muted)}
+.fs[data-key=gestion] .card.kc .gauge{grid-column:1/-1;margin:54px 12px 28px;height:12px}
+.fs[data-key=gestion] .card.kc .gauge-sc,.fs[data-key=gestion] .card.kc .g-band{grid-column:1/-1}
+.fs[data-key=gestion] .card.kc #c-gestion{grid-column:1/-1;justify-self:start;margin-top:4px}
+@media (max-width:760px){.fs[data-key=gestion] .card.kc{grid-template-columns:minmax(0,1fr)}.fs[data-key=gestion] .card.kc #w-gestion,.fs[data-key=gestion] .card.kc .gz-k{grid-column:1;grid-row:auto}.fs[data-key=gestion] .card.kc #w-gestion{height:72px}.fs[data-key=gestion] .card.kc #w-gestion input{font-size:36px}}
+
+/* ---- étape « prix » : finition premium ---- */
+.fs[data-key=gestion] .card.kc{gap:8px 22px}
+.fs[data-key=gestion] .card.kc .ch p{font-size:13.5px;max-width:62ch}
+.fs[data-key=gestion] .card.kc #w-gestion{height:96px;border-radius:22px;border:2px solid var(--line);background:linear-gradient(180deg,var(--card),color-mix(in srgb,var(--card) 92%,var(--mint) 8%));box-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 16px 36px -22px rgba(2,7,93,.45);padding:0 24px;transition:border-color .25s,box-shadow .25s}
+.fs[data-key=gestion] .card.kc #w-gestion:focus-within{border-color:var(--mint);box-shadow:0 0 0 5px rgba(60,218,185,.22),0 22px 44px -20px rgba(60,218,185,.65)}
+.fs[data-key=gestion] .card.kc #w-gestion input{font-size:56px;letter-spacing:-.03em}
+.fs[data-key=gestion] .card.kc #w-gestion span{font-weight:700;letter-spacing:.02em}
+.fs[data-key=gestion] .card.kc .gz-k{position:relative;overflow:hidden;min-height:96px;padding:14px 22px;border:1px solid rgba(255,255,255,.14);border-radius:22px;color:#fff;
+  background:radial-gradient(rgba(255,255,255,.08) 1px,transparent 1.4px) 0 0/16px 16px,radial-gradient(130% 150% at 100% 0%,#1F25A0,#07085A 68%);
+  box-shadow:0 22px 44px -22px rgba(7,8,90,.85),0 1px 0 rgba(255,255,255,.18) inset}
+.fs[data-key=gestion] .card.kc .gz-k::before{content:"";position:absolute;width:190px;height:190px;right:-60px;top:-90px;border-radius:50%;background:radial-gradient(circle,rgba(94,230,184,.4),transparent 65%);pointer-events:none}
+.fs[data-key=gestion] .card.kc .gz-k>*{position:relative}
+.fs[data-key=gestion] .card.kc .gz-k b{font-size:40px;color:#5EE6B8;text-shadow:0 0 22px rgba(94,230,184,.5)}
+.fs[data-key=gestion] .card.kc .gz-k b.blank{color:rgba(255,255,255,.4);text-shadow:none}
+.fs[data-key=gestion] .card.kc .gz-k b.neg{color:#FFB4B4;text-shadow:0 0 22px rgba(255,138,155,.4)}
+.fs[data-key=gestion] .card.kc .gz-k span{color:#B5BBF2;font-size:13px}
+.fs[data-key=gestion] .card.kc .gauge{height:14px;box-shadow:inset 0 1px 3px rgba(2,7,93,.15);border-radius:14px}
+.fs[data-key=gestion] .card.kc .gauge .you{width:30px;height:30px;box-shadow:0 0 0 7px rgba(60,218,185,.22),0 8px 18px rgba(2,7,93,.4)}
+.fs[data-key=gestion] .card.kc .gauge .you b,.fs[data-key=gestion] .card.kc .gauge .ghost b{background:var(--navy);color:#fff;border-color:transparent;box-shadow:0 8px 18px -8px rgba(2,7,93,.6)}
+.fs[data-key=gestion] .card.kc .gauge .thr{height:30px;width:3px;border-radius:2px}
+.fs[data-key=gestion] .card.kc .gauge-sc{font-size:12.5px;margin-top:2px}
+.fs[data-key=gestion] .card.kc .g-band{opacity:.85}
+.fs[data-key=gestion] .card.kc #c-gestion{font-weight:700}
+
+/* ---- jauge : finition instrument ---- */
+.fs[data-key=gestion] .card.kc .gauge{height:18px;border-radius:18px;margin:62px 14px 64px;
+  background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),rgba(2,7,93,.16) calc(10% - 1px) 10%),linear-gradient(90deg,rgba(255,138,155,.38) 0,rgba(255,138,155,.18) var(--sp,50%),rgba(60,218,185,.22) var(--sp,50%),rgba(60,218,185,.42) 100%);
+  box-shadow:inset 0 2px 5px rgba(2,7,93,.18),0 1px 0 rgba(255,255,255,.6)}
+.fs[data-key=gestion] .card.kc .gauge .fill{border-radius:18px;background:linear-gradient(90deg,#1FB99A,#5EE6B8);box-shadow:0 0 22px rgba(60,218,185,.75),inset 0 1px 0 rgba(255,255,255,.5)}
+.fs[data-key=gestion] .card.kc .gauge .fill.neg{background:linear-gradient(90deg,#FF7E92,#FFB3BE);box-shadow:0 0 22px rgba(255,138,155,.7)}
+.fs[data-key=gestion] .card.kc .gauge .you{width:34px;height:34px;border:6px solid #fff;background:radial-gradient(circle,#2A31B8,var(--navy));box-shadow:0 0 0 8px rgba(60,218,185,.28),0 12px 24px rgba(2,7,93,.5);transition:left .35s cubic-bezier(.2,.7,.2,1),box-shadow .25s}
+.fs[data-key=gestion] .card.kc .gauge.drag .you{box-shadow:0 0 0 12px rgba(60,218,185,.34),0 16px 30px rgba(2,7,93,.55)}
+.fs[data-key=gestion] .card.kc .gauge .you b,.fs[data-key=gestion] .card.kc .gauge .ghost b{bottom:46px;font-size:13px;padding:6px 13px;border-radius:12px}
+.fs[data-key=gestion] .card.kc .gauge .you b::after{content:"";position:absolute;left:50%;bottom:-5px;width:10px;height:10px;margin-left:-5px;background:var(--navy);transform:rotate(45deg);border-radius:2px;z-index:-1}
+.fs[data-key=gestion] .card.kc .gauge .thr{width:3px;height:40px;border-radius:3px;background:linear-gradient(180deg,transparent,var(--ink) 22%,var(--ink) 78%,transparent)}
+.fs[data-key=gestion] .card.kc .gauge .thr b{top:50px;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:999px;padding:3px 11px;box-shadow:0 6px 14px -8px rgba(2,7,93,.4);font-size:12.5px}
+.fs[data-key=gestion] .card.kc .gauge-sc{margin:-52px 8px 0;font-size:12.5px;font-weight:600;color:var(--muted)}
+.fs[data-key=gestion] .card.kc .g-band{height:34px;margin:18px 10px 0}
+.fs[data-key=gestion] .card.kc .g-band i{border-color:#2FB98F;border-radius:0 0 10px 10px;height:8px;opacity:1}
+.fs[data-key=gestion] .card.kc .g-band span{top:13px;font-size:12px;font-weight:600}
+@media (max-width:760px){.fs[data-key=gestion] .card.kc #w-gestion input{font-size:38px}.fs[data-key=gestion] .card.kc #w-gestion{padding:0 18px}.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:6px}.fs[data-key=gestion] .card.kc .gauge{margin-bottom:70px}.fs[data-key=gestion] .card.kc .g-band{margin-top:8px}}
+
+/* ---- jauge : version instrument futuriste ---- */
+.fs[data-key=gestion] .card.kc .gauge{height:20px;border-radius:20px;margin:66px 14px 70px;border:1px solid rgba(94,230,184,.28);
+  background:
+   repeating-linear-gradient(90deg,transparent 0 calc(5% - 1px),rgba(255,255,255,.14) calc(5% - 1px) 5%),
+   linear-gradient(90deg,transparent var(--sp,50%),rgba(94,230,184,.16) var(--sp,50%)),
+   repeating-linear-gradient(135deg,rgba(255,120,145,.34) 0 4px,rgba(255,120,145,.12) 4px 8px) 0 0/var(--sp,50%) 100% no-repeat,
+   linear-gradient(180deg,#0B0F6B,#05073F);
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.55),0 0 0 1px rgba(2,7,93,.5),0 10px 30px -10px rgba(60,218,185,.35)}
+.fs[data-key=gestion] .card.kc .gauge .fill{top:2px;bottom:2px;border-radius:0 20px 20px 0;background:linear-gradient(90deg,rgba(94,230,184,.35),#5EE6B8 70%,#B8FFE6);box-shadow:0 0 16px rgba(94,230,184,.85),0 0 34px rgba(94,230,184,.4)}
+.fs[data-key=gestion] .card.kc .gauge .fill.neg{border-radius:20px 0 0 20px;background:linear-gradient(270deg,rgba(255,138,155,.35),#FF8A9B 70%,#FFD0D8);box-shadow:0 0 16px rgba(255,138,155,.8),0 0 34px rgba(255,138,155,.35)}
+.fs[data-key=gestion] .card.kc .gauge .thr{width:2px;height:48px;border-radius:0;background:#fff;box-shadow:0 0 8px #fff,0 0 22px rgba(94,230,184,.95)}
+.fs[data-key=gestion] .card.kc .gauge .thr::before{content:"";position:absolute;left:50%;top:-3px;width:10px;height:10px;margin-left:-5px;transform:rotate(45deg);background:#fff;box-shadow:0 0 12px rgba(94,230,184,.95)}
+.fs[data-key=gestion] .card.kc .gauge .thr b{top:56px;color:#fff;background:linear-gradient(180deg,#0B0F6B,#05073F);border:1px solid rgba(94,230,184,.55);box-shadow:0 0 18px -4px rgba(94,230,184,.7);letter-spacing:.02em}
+.fs[data-key=gestion] .card.kc .gauge .you{width:30px;height:30px;border:2px solid #5EE6B8;background:radial-gradient(circle,#fff 0 30%,rgba(94,230,184,.25) 34%,#05073F 70%);box-shadow:0 0 0 6px rgba(94,230,184,.14),0 0 26px rgba(94,230,184,.95)}
+.fs[data-key=gestion] .card.kc .gauge .you::after{content:"";position:absolute;inset:-12px;border-radius:50%;border:1.5px dashed rgba(94,230,184,.85);animation:gspin2 9s linear infinite;pointer-events:none}
+@keyframes gspin2{to{transform:rotate(360deg)}}
+.fs[data-key=gestion] .card.kc .gauge.drag .you{box-shadow:0 0 0 10px rgba(94,230,184,.2),0 0 34px rgba(94,230,184,1)}
+.fs[data-key=gestion] .card.kc .gauge .you b,.fs[data-key=gestion] .card.kc .gauge .ghost b{bottom:54px;background:linear-gradient(180deg,#0B0F6B,#05073F);border:1px solid rgba(94,230,184,.55);color:#fff;box-shadow:0 0 22px -4px rgba(94,230,184,.7)}
+.fs[data-key=gestion] .card.kc .gauge .you b::after{background:#05073F;border-right:1px solid rgba(94,230,184,.55);border-bottom:1px solid rgba(94,230,184,.55);z-index:0}
+.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:-58px;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.fs[data-key=gestion] .card.kc .g-band i{border-color:rgba(60,218,185,.8);border-style:dashed;border-top:0;box-shadow:0 6px 12px -8px rgba(60,218,185,.7)}
+@media (max-width:760px){.fs[data-key=gestion] .card.kc .gauge{margin-bottom:76px}.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:6px}}
+@media (prefers-reduced-motion:reduce){.fs[data-key=gestion] .card.kc .gauge .you::after{animation:none}}
+
+/* ---- curseur : version épurée ---- */
+.fs[data-key=gestion] .card.kc .gauge .you::after{display:none}
+.fs[data-key=gestion] .card.kc .gauge .you{width:30px;height:30px;border:4px solid #5EE6B8;background:radial-gradient(circle,#0B0F6B 0 30%,#fff 34%);box-shadow:0 0 0 6px rgba(94,230,184,.16),0 6px 18px rgba(2,7,93,.55),0 0 20px rgba(94,230,184,.7)}
+.fs[data-key=gestion] .card.kc .gauge.drag .you{box-shadow:0 0 0 10px rgba(94,230,184,.22),0 8px 22px rgba(2,7,93,.6),0 0 26px rgba(94,230,184,.9)}
+.fs[data-key=gestion] .card.kc .gauge .fill{background:linear-gradient(90deg,rgba(94,230,184,.3),#5EE6B8)}
+.fs[data-key=gestion] .card.kc .gauge .fill.neg{background:linear-gradient(270deg,rgba(255,138,155,.3),#FF8A9B)}
+
+/* ---- jauge néon : dégradé rouge → vert ---- */
+.fs[data-key=gestion] .card.kc .gauge{height:16px;border-radius:16px;border:0;
+  background:
+   repeating-linear-gradient(90deg,transparent 0 calc(5% - 1px),rgba(255,255,255,.38) calc(5% - 1px) 5%),
+   linear-gradient(90deg,#FF2E63 0,#FF5A4D calc(var(--sp,50%)*.55),#FFB020 calc(var(--sp,50%)*.9),#FFE45C var(--sp,50%),#9BFF6A calc(var(--sp,50%) + (100% - var(--sp,50%))*.4),#18FFB4 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 -2px 4px rgba(0,0,0,.18),0 0 10px rgba(255,90,90,.45),0 0 18px rgba(255,224,92,.35),0 0 30px rgba(24,255,180,.5)}
+.fs[data-key=gestion] .card.kc .gauge .fill{opacity:0}
+.fs[data-key=gestion] .card.kc .gauge.hov .you b{opacity:0}
+.fs[data-key=gestion] .card.kc .gauge .thr{box-shadow:0 0 8px #fff,0 0 20px rgba(255,255,255,.9)}
+
+/* ---- jauge : rouge → vert MagicPallet, jonction courte ---- */
+.fs[data-key=gestion] .card.kc .gauge{
+  background:
+   linear-gradient(90deg,#FF2E63 0,#FF5C7A calc(var(--sp,50%) - 4%),#3CDAB9 calc(var(--sp,50%) + 4%),#3CDAB9 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -2px 4px rgba(0,0,0,.16),0 0 14px rgba(255,70,105,.45),0 0 28px rgba(60,218,185,.5)}
+
+/* ---- curseur réactif + fourchette habituelle près de la barre ---- */
+.fs[data-key=gestion] .card.kc .gauge.drag .mk,.fs[data-key=gestion] .card.kc .gauge.drag .you,.fs[data-key=gestion] .card.kc .gauge.drag .thr{transition:none!important}
+.fs[data-key=gestion] .card.kc .gauge .you{transition:box-shadow .2s,transform .15s}
+.fs[data-key=gestion] .card.kc .g-band i{height:4px;border:0;border-radius:4px;opacity:1;background:linear-gradient(90deg,transparent,#3CDAB9 10%,#3CDAB9 90%,transparent);box-shadow:0 0 12px rgba(60,218,185,.8),0 0 26px rgba(60,218,185,.35)}
+.fs[data-key=gestion] .card.kc .g-band i::before,.fs[data-key=gestion] .card.kc .g-band i::after{content:"";position:absolute;top:-4px;width:2px;height:12px;border-radius:2px;background:#3CDAB9;box-shadow:0 0 8px rgba(60,218,185,.9)}
+.fs[data-key=gestion] .card.kc .g-band i::before{left:10%}.fs[data-key=gestion] .card.kc .g-band i::after{right:10%}
+.fs[data-key=gestion] .card.kc .g-band span{top:12px;font:700 11px 'DM Sans',system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--mint-deep)}
+@media (min-width:761px){.fs[data-key=gestion] .card.kc .g-band{margin:-30px 10px 0;height:34px}}
+.fs[data-key=gestion] .card.kc .g-band span{white-space:nowrap;left:30%;width:55%;text-align:center;overflow:visible}
+
+/* ---- jauge : plus proche des chiffres, bords peu arrondis, néon fort ---- */
+.fs[data-key=gestion] .fs-in{isolation:isolate}
+.fs[data-key=gestion] .card.kc .gauge{margin-top:58px;border-radius:5px;height:14px;
+  background:linear-gradient(90deg,#FF2E63 0,#FF4F78 calc(var(--sp,50%) - 4%),#3CDAB9 calc(var(--sp,50%) + 4%),#3CDAB9 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.55),inset 0 2px 0 rgba(255,255,255,.35),0 0 6px rgba(255,255,255,.35)}
+.fs[data-key=gestion] .card.kc .gauge::after{content:"";display:block!important;position:absolute;inset:-4px -3px;border-radius:9px;background:inherit;filter:blur(11px) saturate(1.5);opacity:1;z-index:-1;pointer-events:none;animation:none}
+.fs[data-key=gestion] .card.kc .gauge .you b,.fs[data-key=gestion] .card.kc .gauge .ghost b{bottom:38px}
+
+/* ---- néon atténué + curseur rectangulaire ---- */
+.fs[data-key=gestion] .card.kc .gauge::after{filter:blur(8px) saturate(1.15);opacity:.5;inset:-3px -2px}
+.fs[data-key=gestion] .card.kc .gauge{box-shadow:inset 0 0 0 1px rgba(255,255,255,.4),inset 0 2px 0 rgba(255,255,255,.28)}
+.fs[data-key=gestion] .card.kc .gauge .you,.fs[data-key=gestion] .card.kc .gauge .ghost{width:16px;height:36px;border-radius:5px}
+.fs[data-key=gestion] .card.kc .gauge .you{border:3px solid #3CDAB9;background:#fff;box-shadow:0 0 0 4px rgba(60,218,185,.16),0 6px 14px rgba(2,7,93,.4),0 0 12px rgba(60,218,185,.55)}
+.fs[data-key=gestion] .card.kc .gauge.drag .you{box-shadow:0 0 0 7px rgba(60,218,185,.2),0 8px 18px rgba(2,7,93,.45),0 0 16px rgba(60,218,185,.7)}
+.fs[data-key=gestion] .card.kc .gauge .ghost{border:3px solid #3CDAB9;background:#fff}
+.fs[data-key=gestion] .card.kc .gauge .you b,.fs[data-key=gestion] .card.kc .gauge .ghost b{bottom:42px}
+
+/* ---- fourchette habituelle intégrée à la jauge ---- */
+.fs[data-key=gestion] .card.kc .g-band{display:none!important}
+.fs[data-key=gestion] .card.kc .gauge{height:24px;margin-bottom:58px}
+.fs[data-key=gestion] .card.kc .gauge .band{position:absolute;left:30%;width:55%;top:0;height:100%;background:linear-gradient(rgba(255,255,255,.85),rgba(255,255,255,.85)) 0 0/1px 7px no-repeat,linear-gradient(rgba(255,255,255,.85),rgba(255,255,255,.85)) 0 100%/1px 7px no-repeat,linear-gradient(rgba(255,255,255,.85),rgba(255,255,255,.85)) 100% 0/1px 7px no-repeat,linear-gradient(rgba(255,255,255,.85),rgba(255,255,255,.85)) 100% 100%/1px 7px no-repeat;pointer-events:none;display:grid;place-items:center}
+.fs[data-key=gestion] .card.kc .gauge .band b{font:700 9.5px 'DM Sans',system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:rgba(2,7,93,.6);white-space:nowrap}
+.fs[data-key=gestion] .card.kc .gauge .thr{height:56px}
+.fs[data-key=gestion] .card.kc .gauge .thr b{top:60px}
+.fs[data-key=gestion] .card.kc .gauge .you,.fs[data-key=gestion] .card.kc .gauge .ghost{height:40px}
+.fs[data-key=gestion] .card.kc .gauge .you b,.fs[data-key=gestion] .card.kc .gauge .ghost b{bottom:46px}
+.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:-52px}
+@media (max-width:760px){.fs[data-key=gestion] .card.kc .gauge{margin-bottom:62px}.fs[data-key=gestion] .card.kc .gauge .band b{display:none}.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:8px}}
+
+/* ---- champ de saisie et tuile gain : format compact ---- */
+.fs[data-key=gestion] .card.kc #w-gestion{height:64px;border-radius:16px;padding:0 18px}
+.fs[data-key=gestion] .card.kc #w-gestion input{font-size:36px}
+.fs[data-key=gestion] .card.kc #w-gestion span{font-size:12.5px}
+.fs[data-key=gestion] .card.kc .gz-k{min-height:64px;padding:8px 18px;border-radius:16px}
+.fs[data-key=gestion] .card.kc .gz-k b{font-size:28px}
+.fs[data-key=gestion] .card.kc .gz-k span{font-size:12px;line-height:1.3}
+.fs[data-key=gestion] .card.kc{gap:4px 16px}
+@media (max-width:760px){.fs[data-key=gestion] .card.kc #w-gestion{height:58px}.fs[data-key=gestion] .card.kc #w-gestion input{font-size:30px}.fs[data-key=gestion] .card.kc .gz-k b{font-size:26px}}
+
+/* jauge sobre, alignée sur les réglettes du simulateur */
+.fs[data-key=gestion] .card.kc .gauge{height:6px;border-radius:99px;border:0;box-shadow:none;margin:64px 11px 58px;background:linear-gradient(90deg,rgba(255,138,155,.38) var(--sp,50%),rgba(60,218,185,.42) var(--sp,50%))}
+.fs[data-key=gestion] .card.kc .gauge::after{display:none!important}
+.fs[data-key=gestion] .card.kc .gauge .you,.fs[data-key=gestion] .card.kc .gauge .ghost{width:22px;height:22px;border-radius:50%;border:4px solid var(--mint);background:var(--navy);box-shadow:0 2px 8px rgba(2,7,93,.25)}
+.fs[data-key=gestion] .card.kc .gauge .ghost{background:#fff}
+.fs[data-key=gestion] .card.kc .gauge.drag .you{box-shadow:0 0 0 6px rgba(60,218,185,.2),0 2px 8px rgba(2,7,93,.25)}
+.fs[data-key=gestion] .card.kc .gauge .you b,.fs[data-key=gestion] .card.kc .gauge .ghost b{bottom:30px;background:var(--navy);border:0;box-shadow:none;font-size:12.5px;padding:5px 11px;border-radius:999px}
+.fs[data-key=gestion] .card.kc .gauge .you b::after{display:none}
+.fs[data-key=gestion] .card.kc .gauge .thr{width:2px;height:22px;border-radius:2px;background:var(--navy);box-shadow:none}
+.fs[data-key=gestion] .card.kc .gauge .thr::before{display:none}
+.fs[data-key=gestion] .card.kc .gauge .thr b{top:30px;background:#fff;color:var(--navy);border:1.5px solid var(--line);box-shadow:none;font-size:12px;padding:3px 10px}
+.fs[data-key=gestion] .card.kc .gauge .band{left:30%;width:55%;top:50%;height:6px;transform:translateY(-50%);background:rgba(60,218,185,.95);border-radius:99px;display:block}
+.fs[data-key=gestion] .card.kc .gauge .band b{position:absolute;left:50%;top:14px;transform:translateX(-50%);font:700 10.5px 'DM Sans',system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:-40px}
+@media (max-width:760px){.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:8px}.fs[data-key=gestion] .card.kc .gauge .band b{display:none}}
+.fs[data-key=gestion] .card.kc .gauge .band b{left:auto;right:0;transform:none;top:18px}
+.fs[data-key=gestion] .card.kc .gauge .thr b{top:40px}
+.fs[data-key=gestion] .card.kc .gauge{margin-bottom:68px}
+.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:-48px}
+@media (max-width:760px){.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:8px}}
+.fs[data-key=gestion] .card.kc .gauge .band{top:calc(50% + 17px);height:2px;transform:none;background:rgba(2,7,93,.28);border-radius:0;box-shadow:none}
+.fs[data-key=gestion] .card.kc .gauge .band::before,.fs[data-key=gestion] .card.kc .gauge .band::after{content:"";position:absolute;top:-3px;width:2px;height:8px;background:rgba(2,7,93,.28)}
+.fs[data-key=gestion] .card.kc .gauge .band::before{left:0}.fs[data-key=gestion] .card.kc .gauge .band::after{right:0}
+.fs[data-key=gestion] .card.kc .gauge .band b{top:8px;right:0}
+.fs[data-key=gestion] .card.kc .gauge .thr b{top:48px}
+.fs[data-key=gestion] .card.kc .gauge{margin-bottom:76px}
+.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:-56px}
+@media (max-width:760px){.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:8px}}
+.fs[data-key=gestion] .card.kc .gauge .band b{top:50%;left:50%;right:auto;transform:translate(-50%,-50%);background:var(--card,#fff);padding:0 10px;line-height:1}
+.fs[data-key=gestion] .card.kc .gauge .thr b{top:52px}
+.fs[data-key=gestion] .card.kc .gauge .band{top:calc(50% + 30px)}
+.fs[data-key=gestion] .card.kc .gauge .thr b{top:64px}
+.fs[data-key=gestion] .card.kc .gauge{margin-bottom:88px}
+.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:-68px}
+@media (max-width:760px){.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:8px}}
+.fs[data-key=gestion] .card.kc .gauge .thr b{top:34px}
+.fs[data-key=gestion] .card.kc .gauge .band{top:calc(50% + 70px)}
+.fs[data-key=gestion] .card.kc .gauge{margin-bottom:96px}
+.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:-64px}
+@media (max-width:760px){.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:8px}}
+.fs[data-key=gestion] .card.kc .gauge .band{top:50%;height:6px;transform:translateY(-50%);background:repeating-linear-gradient(135deg,rgba(2,7,93,.5) 0 1.5px,transparent 1.5px 5px);border-radius:0}
+.fs[data-key=gestion] .card.kc .gauge .band::before,.fs[data-key=gestion] .card.kc .gauge .band::after{display:none}
+.fs[data-key=gestion] .card.kc .gauge .band b{top:68px;left:50%;right:auto;transform:translateX(-50%);background:none;padding:0}
+.fs[data-key=gestion] .card.kc .gauge .band b{top:14px;left:auto;right:0;transform:none}
+.fs[data-key=gestion] .card.kc .gauge .thr b{top:42px}
+.fs[data-key=gestion] .card.kc .gauge .band{background:repeating-linear-gradient(135deg,rgba(2,7,93,.4) 0 1.5px,transparent 1.5px 5px)}
+.fs[data-key=gestion] .card.kc .gauge{margin-bottom:84px}
+.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:-52px}
+@media (max-width:760px){.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:8px}}
+.fs[data-key=gestion] .card.kc .gauge .band{border-radius:99px;background:repeating-linear-gradient(135deg,rgba(2,7,93,.34) 0 1.5px,transparent 1.5px 4.5px)}
+.fs[data-key=gestion] .card.kc .gauge .band b{top:24px;left:0;right:0;width:100%;transform:none;display:flex;align-items:center;gap:12px;color:var(--muted);letter-spacing:.12em}
+.fs[data-key=gestion] .card.kc .gauge .band b::before,.fs[data-key=gestion] .card.kc .gauge .band b::after{content:"";flex:1;height:8px;background:linear-gradient(rgba(2,7,93,.25),rgba(2,7,93,.25)) 0 50%/100% 1px no-repeat}
+.fs[data-key=gestion] .card.kc .gauge .band b::before{border-left:1px solid rgba(2,7,93,.25)}
+.fs[data-key=gestion] .card.kc .gauge .band b::after{border-right:1px solid rgba(2,7,93,.25)}
+.fs[data-key=gestion] .card.kc .gauge .thr b{top:56px}
+.fs[data-key=gestion] .card.kc .gauge{margin-bottom:92px}
+.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:-60px}
+@media (max-width:760px){.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:8px}}
+
+/* Pour affiner : lignes claires, titres visibles */
+.fs-in #refine .inner-g{display:flex;flex-direction:column;gap:0;padding:0 0 8px}
+.fs-in #refine .inner-g .card{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,200px);column-gap:20px;row-gap:6px;align-items:center;padding:16px 0!important;border-top:1px solid var(--line)!important;margin:0!important}
+.fs-in #refine .inner-g .card:first-child{border-top:0!important}
+.fs-in #refine .inner-g .card .ch{grid-column:1;grid-row:1/span 2;margin:0;align-items:flex-start;gap:12px}
+.fs-in #refine .inner-g .card .ch h3{display:block!important;margin:0 0 2px;font:800 15px/1.3 'Plus Jakarta Sans','DM Sans',system-ui,sans-serif;color:var(--ink)}
+.fs-in #refine .inner-g .card .ch p{margin:0;font-size:13px;line-height:1.45;color:var(--muted)}
+.fs-in #refine .inner-g .card .stp,.fs-in #refine .inner-g .card>.inp{grid-column:2;grid-row:1;width:100%;margin:0}
+.fs-in #refine .inner-g .card .stp{display:block}
+.fs-in #refine .inner-g .card .stp button{display:none}
+.fs-in #refine .inner-g .card .chip{grid-column:2;grid-row:2;justify-self:start;margin:0}
+.fs-in #refine .inner-g .card .inp input{text-align:left}
+@media (max-width:620px){.fs-in #refine .inner-g .card{grid-template-columns:minmax(0,1fr)}.fs-in #refine .inner-g .card .ch,.fs-in #refine .inner-g .card .stp,.fs-in #refine .inner-g .card>.inp,.fs-in #refine .inner-g .card .chip{grid-column:1;grid-row:auto}}
+.fs-in #refine .inner-g .card{border-radius:0!important;box-shadow:none!important;background:none!important}
+.fs-in #refine .inner-g .card .stp,.fs-in #refine .inner-g .card>.inp,.fs-in #refine .inner-g .card .inp{box-sizing:border-box;max-width:100%;min-width:0}
+.fs-in #refine .inner-g .card .stp .inp{width:100%}
+.fs-in #refine>summary{height:auto;flex-wrap:wrap;align-items:flex-start;row-gap:2px}
+.fs-in #refine>summary span{flex:1;min-width:0;line-height:1.35}
+@media (max-width:620px){.fs-in #refine>summary{padding-top:14px;padding-bottom:14px}}
+.fs-in #refine{border:0;background:none;box-shadow:none;padding:0;border-radius:0}
+.fs-in #refine>summary{display:none}
+.fs-imp{display:none!important}
+.fs[data-key=gestion] .card.kc .gauge{margin-top:54px}
+.fs[data-key=gestion] .card.kc .gauge:not(:has(.band)){margin-bottom:52px}
+.fs[data-key=gestion] .card.kc .gauge:not(:has(.band)) .thr b{top:32px}
+.fs[data-key=gestion] .card.kc:not(:has(.band)) .gauge-sc{margin-top:-38px;margin-bottom:8px}
+@media (max-width:760px){.fs[data-key=gestion] .card.kc .gauge-sc{margin-top:8px!important}}
+.fs-in #adv.flat{background:none;border:0;padding:0;box-shadow:none}
+.fs-in #adv.flat>summary{display:none}
+.fs-in #adv.flat .g3{display:block;padding:8px 0 0}
+.fs-in #adv.flat label{display:block;font-weight:700;color:var(--ink);font-size:14px}
+.fs-in #adv.flat .inp{max-width:220px;margin-top:8px}
+.fs[data-key=gestion] .card.kc .gauge .thr{background:var(--ink)}
+.fs[data-key=gestion] .card.kc .gauge .band{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--ink) 38%,transparent) 0 1.5px,transparent 1.5px 4.5px)}
+.fs[data-key=gestion] .card.kc .gauge .band b::before,.fs[data-key=gestion] .card.kc .gauge .band b::after{background-image:linear-gradient(color-mix(in srgb,var(--ink) 28%,transparent),color-mix(in srgb,var(--ink) 28%,transparent));border-color:color-mix(in srgb,var(--ink) 28%,transparent)}
+.fs[data-key=gestion] .card.kc .gauge .band b{color:var(--muted)}

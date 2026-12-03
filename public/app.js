@@ -470,13 +470,41 @@ function updHero(r){
   const FL=REST()?FILL.slice(0,4):LOU()?FILL.slice(0,5):FILL,p=Math.min(100,25+Math.round(75*FL.filter(filled).length/FL.length)),n=nextStep();
   const ex=$('#ex-chip');ex.textContent=r.hasG?'Votre simulation':(CFG.exempleGestion&&r.V&&r.netAt(CFG.exempleGestion)>0?'Exemple illustratif':'À compléter');ex.classList.toggle('mine',!!r.hasG);
   $('#prec-l').textContent=p<45?'Estimation de départ':p<75?'Estimation affinée':'Estimation fiable';$('#prec-p').textContent=p+' %';$('#prec-i').style.width=p+'%';
-  const b=$('#next-step');b.innerHTML=`<span>${esc(n.t)}</span>${ic('arrow',13)}`;b._n=n;
+  const b=$('#next-step');b.innerHTML=`<span>${esc(n.t)}</span>${ic('arrow',13)}`;b._n=n;frRender();
 }
 function setupSteps(){
   $$('#steps [data-s]').forEach(b=>b.addEventListener('click',()=>document.getElementById(b.dataset.s).scrollIntoView({behavior:reduceMotion?'auto':'smooth',block:'start'})));
-  if(!window.IntersectionObserver)return;if(window._sp)window._sp.disconnect();
-  window._sp=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)$$('#steps [data-s]').forEach(b=>b.classList.toggle('on',b.dataset.s===e.target.id))}),{rootMargin:'-22% 0px -62% 0px'});
-  ['sec-flux','sec-mp','sec-cad','sec-couts'].forEach(id=>{const el=document.getElementById(id);if(el&&el.offsetParent!==null)window._sp.observe(el)});
+  if(window._spf)window.removeEventListener('scroll',window._spf);
+  let raf=0;const mark=()=>{raf=0;const ids=['sec-flux','sec-mp','sec-cad'].filter(id=>{const el=document.getElementById(id);return el&&el.offsetParent!==null});if(!ids.length)return;let cur=ids[0];ids.forEach(id=>{if(document.getElementById(id).getBoundingClientRect().top<=innerHeight*.35)cur=id});$$('#steps [data-s]').forEach(b=>b.classList.toggle('on',b.dataset.s===cur))};
+  window._spf=()=>{if(!raf)raf=requestAnimationFrame(mark)};window.addEventListener('scroll',window._spf,{passive:true});mark();
+}
+
+/* ---------- frise de saisie ---------- */
+const FR={cur:0,done:{}};
+const CHKI='<svg viewBox="0 0 24 24" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const frSum={volume:()=>`${nf.format(+S.volume||0)} palettes / an`,gestion:()=>+S.gestion>0?`${eur2(+S.gestion)} / palette`:'',sites:()=>{const n=Math.round(+S.sites||1);return n+(n>1?' sites':' site')},heures:()=>`${nf.format(+S.heures||0)} h / mois`,stock:()=>`${nf.format(Math.round(S.stockAuto?estStk(S):(+S.stock||0)))} palettes`,freinte:()=>`${String(+S.freinte||0).replace('.',',')} % de freinte`};
+function frImpact(){const R=REST(),LO=LOU(),ref=R?1.2:LO?CFG.repereLoueur:1,b=Object.assign({},S,{gestion:+S.gestion>0?+S.gestion:ref}),base=calc(b).net,f=o=>Math.abs(calc(Object.assign({},b,o)).net-base),n=Math.max(1,Math.round(+b.sites||1));return{volume:f({volume:(+b.volume||0)*1.2}),gestion:f({gestion:b.gestion*1.2}),sites:f({sites:n+Math.max(1,Math.round(n*.2))}),heures:f({heures:(+b.heures||0)+10})}}
+function frRender(){
+  const els=Array.from(document.querySelectorAll('#rail .fs'));if(!els.length)return;
+  {let n=0;els.forEach(el=>{if(getComputedStyle(el).display!=='none')el.querySelector('.fs-n span').textContent=++n})}
+  els.forEach((el,i)=>{const k=el.dataset.key,s=i===FR.cur?'active':FR.done[k]?'done':'todo';el.dataset.s=s;el.querySelector('.fs-h').setAttribute('aria-expanded',String(s==='active'));const sm=el.querySelector('.fs-sum');if(sm)sm.textContent=frSum[k]?frSum[k]():''});
+  const im=frImpact(),mx=Math.max(1,...Object.values(im));
+  els.forEach(el=>{const e=el.querySelector('.fs-imp'),k=el.dataset.key;if(!e||im[k]==null)return;const r=im[k]/mx,l=r>.55?3:r>.2?2:1;e.dataset.l=l;e.lastElementChild.textContent=['','Impact faible','Impact moyen','Impact fort'][l]});
+  const g=document.querySelector('#rail [data-key="gestion"]');if(g){const ok=+S.gestion>0,b=g.querySelector('[data-fnext]');b.disabled=!ok;g.querySelector('.fs-need').textContent=ok?'':'Saisissez un montant pour continuer'}
+  const rg=document.getElementById('rg-sites');if(rg&&document.activeElement!==rg)rg.value=Math.min(50,Math.max(1,Math.round(+S.sites||1)));
+}
+function frReveal(el){const f=el&&el.closest&&el.closest('#rail .fs');if(!f)return;const i=Array.from(document.querySelectorAll('#rail .fs')).indexOf(f);if(i>=0&&FR.cur!==i){FR.cur=i;frRender()}}
+function frBind(){
+  const rail=$('#rail');if(!rail)return;
+  rail.addEventListener('click',e=>{
+    const els=Array.from(rail.querySelectorAll('.fs')),h=e.target.closest('.fs-h');
+    if(h){const i=els.indexOf(h.closest('.fs'));FR.cur=FR.cur===i?-1:i;frRender();if(FR.cur===i)setTimeout(()=>els[i].scrollIntoView({behavior:reduceMotion?'auto':'smooth',block:'nearest'}),60);return}
+    const b=e.target.closest('[data-fnext]');if(!b||b.disabled)return;
+    const el=b.closest('.fs'),i=els.indexOf(el);FR.done[el.dataset.key]=true;
+    let j=-1;for(let n=i+1;n<els.length;n++){if(els[n].offsetParent!==null&&!FR.done[els[n].dataset.key]){j=n;break}}
+    FR.cur=j;frRender();Tr.log('step_done',{k:el.dataset.key});
+    setTimeout(()=>(j>=0?els[j]:$('#res')).scrollIntoView({behavior:reduceMotion?'auto':'smooth',block:j>=0?'start':'center'}),80)});
+  const rg=$('#rg-sites');if(rg)rg.addEventListener('input',()=>{const inp=$('[data-k="sites"]');inp.value=rg.value;inp.dispatchEvent(new Event('input',{bubbles:true}))});
 }
 function viewSim(){
   const R=REST(),LO=LOU();document.body.classList.toggle('m-r',R);document.body.classList.toggle('m-l',LO);
@@ -484,31 +512,41 @@ function viewSim(){
   <div class="hero-t"><h1>Combien allez-vous économiser ?</h1>
    <ul class="trust">${R?`<li>${ic('check',13)}Un seul solde pour tous vos fournisseurs</li><li>${ic('check',13)}Des palettes qui ne refont plus le trajet retour</li>`:`<li>${CFG.logoCarrefour?'<span class="cfpill"><img src="'+CF_IMG+'" alt="Carrefour" width="25" height="20"></span>':ic('check',13)}Process intégré aux accords RSE de Carrefour</li><li>${ic('check',13)}100 % des entrepôts Carrefour en France</li>`}</ul>
    <div class="scn-w" id="scn-w"><span class="scn-g" id="scn-g" hidden><span class="scn-l">Simulation</span><button type="button" class="scn-b" id="scn-b" aria-haspopup="menu" aria-expanded="false" title="Changer de simulation"><span id="scn-n"></span>${ic('chev',13)}</button></span><button type="button" class="how-b" id="how-b" title="Comprendre le fonctionnement en quelques schémas">${HOW_IC}<span>Comment ça marche ?</span></button><div class="acct-m scn-m" id="scn-m" role="menu" hidden></div></div></div>
-  <nav class="steps" id="steps" aria-label="Étapes de la simulation"><button type="button" data-s="sec-flux"><i>1</i>Votre situation</button><button type="button" data-s="sec-mp"><i>2</i>Votre tarif</button>${R?'':'<button type="button" data-s="sec-cad"><i>3</i>Votre cadencier</button>'}<button type="button" data-s="sec-couts"><i>${R?3:4}</i>Pour affiner</button></nav>
+  <nav class="steps" id="steps" aria-label="Étapes de la simulation"><button type="button" data-s="sec-flux"><i>1</i>Votre situation</button><button type="button" data-s="sec-mp"><i>2</i>Votre tarif</button>${R?'':'<button type="button" data-s="sec-cad"><i>3</i>Votre cadencier</button>'}</nav>
   <div class="sim"><div>
     <section class="panel" id="sec-flux"><h2>Votre situation</h2>
-      
-      <div class="cards">
-      <div class="card span2"><div class="ch"><span class="bd">${ic('boxes',18)}</span><div><h3>${R?'Palettes EUR restituées à vos fournisseurs':'Palettes EUR livrées chez Carrefour'}</h3><p>${R?'Par an, par livraisons dédiées (hors mises à disposition)':'Par an, tous entrepôts confondus'}</p></div></div>
+      <div class="rail" id="rail">${(()=>{let n=0;const nx=()=>++n;const fs=(key,title,body,o={})=>`<section class="fs${o.cls?' '+o.cls:''}" data-key="${key}"${o.id?` id="${o.id}"`:''} data-s="todo"><div class="fs-sp"><div class="fs-n"><span>${nx()}</span>${CHKI}</div><div class="fs-seg"><i></i></div></div><div class="fs-b"><div class="fs-c"><button type="button" class="fs-h" aria-expanded="false"><h3>${title}</h3><span class="fs-sum"></span><span class="fs-ed">Modifier</span>${o.imp?'<span class="fs-imp"><b><i></i><i></i><i></i></b><span></span></span>':o.tag?`<span class="fs-tag">${o.tag}</span>`:''}</button><div class="fs-m"><div><div class="fs-in">${body}<div class="fs-act"><button type="button" class="btn primary sm" data-fnext>${o.last?'Terminer':'Continuer'}</button><span class="fs-need"></span></div></div></div></div></div></div></section>`;const TV=R?'Combien de palettes EUR restituez-vous à vos fournisseurs par an ?':'Combien de palettes EUR livrez-vous chez Carrefour par an ?',TK=R?'Combien vous coûtent vos retours de palettes chez vos fournisseurs ?':LO?'Quel prix votre loueur vous facture-t-il par palette ?':'Combien vos transporteurs vous facturent-ils pour la gestion des palettes EUR ?',TS=R?'Vos sites':'Sites d’expédition',TSS=R?'Combien de vos entrepôts sont livrés en palettes EUR ?':'Depuis combien de sites expédiez-vous ?',TH=R?'Temps passé à suivre et réconcilier vos soldes':LO?'Temps passé à gérer vos palettes locatives':'Temps passé à suivre les soldes et à relancer',TST=LO?'Stock de palettes EUR à acheter au départ':'Stock de palettes immobilisé en attendant les retours';return fs('volume',TV,`      <div class="card span2"><div class="ch"><span class="bd">${ic('boxes',18)}</span><div><h3>${R?'Palettes EUR restituées à vos fournisseurs':'Palettes EUR livrées chez Carrefour'}</h3><p>${R?'Par an, par livraisons dédiées (hors mises à disposition)':'Par an, tous entrepôts confondus'}</p></div></div>
         <div class="inp"><input id="in-volume" data-k="volume" type="number" min="1000" step="1000" inputmode="numeric" aria-label="Palettes livrées par an"><span>palettes / an</span></div>
         <input id="rg-volume" type="range" min="0" max="100" step="0.5" aria-label="Volume annuel (échelle logarithmique)"></div>
-      ${R?cardStep('sites','Vos sites','Ceux qui détiennent des palettes à restituer','warehouse',1,500):cardStep('sites','Sites d’expédition','Ceux qui expédient vers vos clients','warehouse',1,500)}
-      <div class="card span3 kc kc-empty" id="key-card"><div class="ch"><span class="bd">${ic('coins',18)}</span><div><h3>${R?'Combien vous coûtent vos retours de palettes chez vos fournisseurs ?':LO?'Quel prix votre loueur vous facture-t-il par palette ?':'Combien vos transporteurs vous facturent-ils pour la gestion des palettes EUR ?'}</h3><p>${R?'Coût total annuel de transport ÷ palettes livrées chez vos fournisseurs dans l’année. Un ordre de grandeur suffit.':LO?'Prix facturé par votre loueur (CHEP, LPR…) pour chaque palette livrée, tout compris : location, transport, manutention. Un ordre de grandeur suffit.':'Hors prix du transport : souvent une ligne « gestion palettes » sur leurs factures, sinon demandez-leur. Un ordre de grandeur suffit.'}</p></div></div>
+`,{imp:1})+fs('gestion',TK,`      <div class="card span3 kc kc-empty" id="key-card"><div class="ch"><span class="bd">${ic('coins',18)}</span><div><h3>${R?'Combien vous coûtent vos retours de palettes chez vos fournisseurs ?':LO?'Quel prix votre loueur vous facture-t-il par palette ?':'Combien vos transporteurs vous facturent-ils pour la gestion des palettes EUR ?'}</h3><p>${R?'Coût total annuel de transport ÷ palettes livrées chez vos fournisseurs dans l’année. Un ordre de grandeur suffit.':LO?'Prix facturé par votre loueur (CHEP, LPR…) pour chaque palette livrée, tout compris : location, transport, manutention. Un ordre de grandeur suffit.':'Hors prix du transport : souvent une ligne « gestion palettes » sur leurs factures, sinon demandez-leur. Un ordre de grandeur suffit.'}</p></div></div>
         <div class="inp" id="w-gestion"><input data-k="gestion" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" aria-label="Montant facturé par vos transporteurs pour la gestion des palettes, par palette"><span>€ HT / palette</span></div>
         <div class="gz" id="gz">
-          <div class="gauge" id="gauge" role="slider" tabindex="0" aria-label="Montant facturé par vos transporteurs, par palette" aria-valuemin="0.5" aria-valuemax="${R?3.5:LO?5:2.5}" aria-valuenow="0.5"><i class="fill" id="g-fill" style="display:none"></i><span class="mk thr" id="mk-thr"><b id="t-thr"></b></span><span class="mk ghost" id="mk-ghost"><b id="t-ghost">Glissez</b></span><span class="mk you" id="mk-you"><b id="t-you"></b></span></div>
-          <div class="gauge-sc"><span>${LO?'1,00':'0,50'} €</span><span>${R?'3,50':LO?'5,00':'2,50'} € par palette</span></div>
+          <div class="gauge" id="gauge" role="slider" tabindex="0" aria-label="Montant facturé par vos transporteurs, par palette" aria-valuemin="0.5" aria-valuemax="${R?3.5:LO?5:2.5}" aria-valuenow="0.5">${(R||LO)?'':'<span class="band" title="Fourchette habituelle, à titre informatif"><b>Fourchette habituelle</b></span>'}<i class="fill" id="g-fill" style="display:none"></i><span class="mk thr" id="mk-thr"><b id="t-thr"></b></span><span class="mk ghost" id="mk-ghost"><b id="t-ghost">Glissez</b></span><span class="mk you" id="mk-you"><b id="t-you"></b></span></div>
+          <div class="gauge-sc"><span>${LO?'1,00':'0,50'} €</span><span>${R?'3,50':LO?'5,00':'2,50'} €</span></div>
           ${(R||LO)?'':'<div class="g-band"><i></i><span>fourchette habituelle, à titre informatif</span></div>'}
           <div class="gz-k"><b id="gz-kv" class="blank">+ ••• €</b><span id="g-msg"></span></div></div>
         <span class="chip" id="c-gestion"></span></div>
-      <div class="cards two" style="grid-column:1/-1">
-        <div class="card hasw${R?' span2':''}"><button type="button" class="why" data-why="temps" aria-expanded="false" aria-label="Comment on estime le temps de suivi">?</button><div class="ch"><span class="bd">${ic('clock',18)}</span><div><h3>${R?'Temps passé à suivre et réconcilier vos soldes':LO?'Temps passé à gérer vos palettes locatives':'Temps passé à suivre les soldes et à relancer'}</h3><p>${R?'Soldes avec chaque fournisseur, gestion des litiges, recherche des pièces justificatives, e-mails et appels':LO?'Commandes, suivi des livraisons et des reprises, rapprochement des factures du loueur, e-mails et appels':'Rapprochement des soldes avec les transporteurs, désaccords, e-mails et appels, facturation des dettes non soldées'}</p></div></div>
+`,{imp:1})+fs('sites',TSS,`<div class="card"><div class="ch"><span class="bd">${ic('warehouse',18)}</span><div><h3>${TS}</h3><p>${R?'Il s’agit du nombre de vos sites recevant les palettes EUR des fournisseurs':'Ceux qui expédient vers vos clients'}</p></div></div><div class="inp"><input data-k="sites" type="number" min="1" max="500" step="1" inputmode="numeric" aria-label="${TS}"><span>${R?'entrepôt(s)':'site(s) d’expédition'}</span></div><input class="fr-rg" id="rg-sites" type="range" min="1" max="50" step="1" aria-label="Sites (curseur)"><div class="fr-tk"><span>1</span><span>25</span><span>50 et +</span></div></div>`,{imp:1})+fs('heures',TH,`        <div class="card hasw${R?' span2':''}"><button type="button" class="why" data-why="temps" aria-expanded="false" aria-label="Comment on estime le temps de suivi">?</button><div class="ch"><span class="bd">${ic('clock',18)}</span><div><h3>${R?'Temps passé à suivre et réconcilier vos soldes':LO?'Temps passé à gérer vos palettes locatives':'Temps passé à suivre les soldes et à relancer'}</h3><p>${R?'Soldes avec chaque fournisseur, gestion des litiges, recherche des pièces justificatives, e-mails et appels':LO?'Commandes, suivi des livraisons et des reprises, rapprochement des factures du loueur, e-mails et appels':'Rapprochement des soldes avec les transporteurs, désaccords, e-mails et appels, facturation des dettes non soldées'}</p></div></div>
           <div class="inp"><input data-k="heures" type="number" min="0" step="1" inputmode="numeric" aria-label="Heures par mois"><span>heures / mois</span></div><p class="why-p" id="why-temps" hidden></p><span class="chip" id="c-temps"></span></div>
-        <div class="card hasw only-liv"><button type="button" class="why" data-why="stock" aria-expanded="false" aria-label="Comment on estime le stock immobilisé">?</button><div class="ch"><span class="bd">${ic('hourglass',18)}</span><div><h3>${LO?'Stock de palettes EUR à acheter au départ':'Stock de palettes immobilisé en attendant les retours'}</h3><p>${LO?'En quittant les palettes locatives, vous avez besoin d’un premier stock de palettes EUR pour ne jamais être à sec. Coût porté par l’année 1 uniquement.':'Un entrepôt ne rend les palettes à un transporteur qu’à partir de 495 dues : en attendant, vous gardez du stock en plus pour continuer à expédier'}</p></div></div>
+`,{imp:1})+(fs('stock',TST,`        <div class="card hasw only-liv"><button type="button" class="why" data-why="stock" aria-expanded="false" aria-label="Comment on estime le stock immobilisé">?</button><div class="ch"><span class="bd">${ic('hourglass',18)}</span><div><h3>${LO?'Stock de palettes EUR à acheter au départ':'Stock de palettes immobilisé en attendant les retours'}</h3><p>${LO?'En quittant les palettes locatives, vous avez besoin d’un premier stock de palettes EUR pour ne jamais être à sec. Coût porté par l’année 1 uniquement.':'Un entrepôt ne rend les palettes à un transporteur qu’à partir de 495 dues : en attendant, vous gardez du stock en plus pour continuer à expédier'}</p></div></div>
           <div class="row2"><div class="inp" id="w-stock"><input data-k="stock" type="number" min="0" step="50" inputmode="numeric" aria-label="Palettes immobilisées"><span>palettes</span></div><button class="btn ghost sm" type="button" id="b-est">Estimer pour moi</button></div><p class="why-p" id="why-stock" hidden></p><p class="why-p" id="est-note" hidden></p><span class="chip" id="c-stock"></span></div>
-        ${LO?`<div class="card"><div class="ch"><span class="bd">${ic('boxes',18)}</span><div><h3>Freinte et valeur de la palette</h3><p>Freinte : pertes et casse justifiées par le receveur. Sous ${CFG.plafondFreinte} %, elle reste à votre charge ; au-delà, MagicPallet remplace gratuitement. Moyenne constatée chez nos clients : 2,8 %. La valeur d’une palette EUR varie avec le marché : ajustez-la.</p></div></div><div class="row2"><div class="inp"><input data-k="freinte" type="number" min="0" max="100" step="0.1" inputmode="decimal" aria-label="Taux de freinte constatée"><span>% de freinte</span></div><div class="inp"><input data-k="valPal" type="number" min="0" step="0.5" inputmode="decimal" aria-label="Valeur d’une palette EUR"><span>€ / palette EUR</span></div></div><span class="chip" id="c-freinte"></span></div>`:''}
+`,{tag:'Prérempli',cls:'only-liv'}))+(LO?fs('freinte','Freinte et valeur de la palette',`<div class="card"><div class="ch"><span class="bd">${ic('boxes',18)}</span><div><h3>Freinte et valeur de la palette</h3><p>Freinte : pertes et casse justifiées par le receveur. Sous ${CFG.plafondFreinte} %, elle reste à votre charge ; au-delà, MagicPallet remplace gratuitement. Moyenne constatée chez nos clients : 2,8 %. La valeur d’une palette EUR varie avec le marché : ajustez-la.</p></div></div><div class="row2"><div class="inp"><input data-k="freinte" type="number" min="0" max="100" step="0.1" inputmode="decimal" aria-label="Taux de freinte constatée"><span>% de freinte</span></div><div class="inp"><input data-k="valPal" type="number" min="0" step="0.5" inputmode="decimal" aria-label="Valeur d’une palette EUR"><span>€ / palette EUR</span></div></div><span class="chip" id="c-freinte"></span></div>`,{tag:'Prérempli'}):'')+fs('affiner','Pour affiner votre estimation',`
+    <details class="adv" id="refine" open><summary>${ic('chev',14)}<span>${R?'Coût horaire du temps de suivi':LO?'Coût horaire du temps de suivi':'Transporteurs, entrepôts, achats d’urgence, palettes perdues'}</span><em>facultatif</em></summary>
+    <div class="cards two inner-g only-liv no-lou">
+      ${cardStep('transporteurs','Combien de transporteurs livrent Carrefour pour vous ?','Ceux qui rapatrient vos palettes','truck',1,60)}
+      ${cardStep('entrepots','Combien d’entrepôts Carrefour livrez-vous ?','Où se cumulent vos soldes','boxes',1,80)}
+      <div class="card"><div class="ch"><span class="bd">${ic('cart',18)}</span><div><h3>Achats de palettes en urgence</h3><p>Quand les retours tardent et que vous rachetez pour expédier. Laissez 0 s’il n’y en a pas.</p></div></div>
+        <div class="inp"><input data-k="urgence" type="number" min="0" step="10" inputmode="numeric" aria-label="Palettes achetées en urgence par an"><span>palettes / an</span></div><span class="chip" id="c-urgence"></span></div>
+      <div class="card"><div class="ch"><span class="bd">${ic('boxes',18)}</span><div><h3>Palettes jamais récupérées</h3><p>Part des palettes livrées que vos transporteurs ne vous rendent jamais</p></div></div>
+        <div class="inp"><input data-k="perdues" type="number" min="0" max="100" step="0.5" inputmode="decimal" aria-label="Pourcentage de palettes non récupérées"><span>% des palettes</span></div><span class="chip" id="c-perdues"></span></div>
+    </div>
+    <details class="adv inner${(R||LO)?' flat':''}" id="adv"${(R||LO)?' open':''}><summary>${ic('chev',14)}<span>Hypothèses avancées</span></summary><div class="g3">
+      <label class="only-liv${LO?' no-lou':''}">Valeur d’une palette EUR 2nd choix (€)<div class="inp"><input data-k="valPal" type="number" min="0" step="0.5" inputmode="decimal"></div></label>
+      <label>Coût horaire total employeur, frais indirects inclus (€)<div class="inp"><input data-k="tauxHoraire" type="number" min="0" step="1" inputmode="decimal"></div></label>
+      <label class="only-liv no-lou">Coût du capital (% / an)<div class="inp"><input data-k="taux" type="number" min="0" max="100" step="0.5" inputmode="decimal"></div></label>
+      <label class="only-liv no-lou">Frais de stockage : personnel, locaux, assurance (% / an)<div class="inp"><input data-k="fraisStock" type="number" min="0" max="100" step="0.5" inputmode="decimal"></div></label></div></details></details>`,{tag:'Optionnel',id:'sec-couts',last:1,cls:'fs-tpl-last'});})()}
       </div>
-    </div></section>
+    </section>
     <section class="panel mp" id="sec-mp"><h2>Votre tarif MagicPallet</h2>
       <div class="ticket">
         <div class="tk-row"><span class="bd">${ic('sync',20)}</span><div class="tk-l"><b>Relocalisation de palettes EUR</b><small id="mp-r-tier"></small><small class="eq" id="mp-r-an"></small></div><div class="tk-v"><b id="mp-r-pu">–</b><small>HT / palette</small></div></div>
@@ -536,21 +574,7 @@ function viewSim(){
       <p class="fine" id="cad-sites" style="margin:10px 2px 0"></p>
       <p class="nudge" id="cad-tip"></p>
       <div class="cad-foot"><p class="fine">Hypothèse : expéditions linéaires sur l’année, livraisons réparties à tour de rôle. Site, quantité et rythme se règlent avec notre équipe dédiée, selon vos capacités de stockage et votre saisonnalité.</p><button class="btn ghost sm" id="cad-more" type="button">${ic('sync',14)}<span>Voir comment ça se passe</span></button></div></section>
-    <section class="panel" id="sec-couts"><h2>Pour affiner votre estimation</h2>
-    <details class="adv" id="refine"><summary>${ic('chev',14)}<span>${R?'Coût horaire du temps de suivi':LO?'Coût horaire du temps de suivi':'Transporteurs, entrepôts, achats d’urgence, palettes perdues'}</span><em>facultatif</em></summary>
-    <div class="cards two inner-g only-liv no-lou">
-      ${cardStep('transporteurs','Transporteurs','Ceux qui rapatrient vos palettes','truck',1,60)}
-      ${cardStep('entrepots','Entrepôts livrés','Où se cumulent vos soldes','boxes',1,80)}
-      <div class="card"><div class="ch"><span class="bd">${ic('cart',18)}</span><div><h3>Achats de palettes en urgence</h3><p>Quand les retours tardent et que vous rachetez pour expédier. Laissez 0 s’il n’y en a pas.</p></div></div>
-        <div class="inp"><input data-k="urgence" type="number" min="0" step="10" inputmode="numeric" aria-label="Palettes achetées en urgence par an"><span>palettes / an</span></div><span class="chip" id="c-urgence"></span></div>
-      <div class="card"><div class="ch"><span class="bd">${ic('boxes',18)}</span><div><h3>Palettes jamais récupérées</h3><p>Part des palettes livrées que vos transporteurs ne vous rendent jamais</p></div></div>
-        <div class="inp"><input data-k="perdues" type="number" min="0" max="100" step="0.5" inputmode="decimal" aria-label="Pourcentage de palettes non récupérées"><span>% des palettes</span></div><span class="chip" id="c-perdues"></span></div>
-    </div>
-    <details class="adv inner" id="adv"><summary>${ic('chev',14)}<span>Hypothèses avancées</span></summary><div class="g3">
-      <label class="only-liv${LO?' no-lou':''}">Valeur d’une palette EUR 2nd choix (€)<div class="inp"><input data-k="valPal" type="number" min="0" step="0.5" inputmode="decimal"></div></label>
-      <label>Coût horaire total employeur, frais indirects inclus (€)<div class="inp"><input data-k="tauxHoraire" type="number" min="0" step="1" inputmode="decimal"></div></label>
-      <label class="only-liv no-lou">Coût du capital (% / an)<div class="inp"><input data-k="taux" type="number" min="0" max="100" step="0.5" inputmode="decimal"></div></label>
-      <label class="only-liv no-lou">Frais de stockage : personnel, locaux, assurance (% / an)<div class="inp"><input data-k="fraisStock" type="number" min="0" max="100" step="0.5" inputmode="decimal"></div></label></div></details></details></section>
+    
   </div>
   <aside class="sim-out"><div class="res" id="res">
     <div class="res-hero"><span class="k"><i class="ex" id="ex-chip">À compléter</i><span id="hero-k">Seuil de rentabilité</span></span><strong id="r-net">–</strong><span class="sub" id="r-sub"></span>
@@ -570,7 +594,8 @@ function viewSim(){
       <button class="btn ghost" id="b-export">${ic('download',16)}<span>Enregistrer ma simulation</span></button>
       <p class="fine">Estimation indicative, gains arrondis à la centaine d’euros. Elle ne constitue pas une proposition ferme.</p>
     </div></div></aside></div>`;
-  initTouched();buildStair();bindSim();syncInputs();update();setupSteps();bindScBar();
+  FR.done={};FR.cur=0;if(+S.gestion>0){['volume','gestion','sites','heures'].forEach(k=>FR.done[k]=true);FR.cur=-1}
+  initTouched();buildStair();bindSim();frBind();syncInputs();update();setupSteps();bindScBar();
   if(window.IntersectionObserver){if(window._io)window._io.disconnect();window._io=new IntersectionObserver(es=>$('#mbar').classList.toggle('hide',es[0].isIntersecting),{threshold:.12});window._io.observe($('#res'))}
   $('#mb-go').onclick=()=>$('#res').scrollIntoView({behavior:reduceMotion?'auto':'smooth',block:'start'});
 }
@@ -606,7 +631,7 @@ function bindSim(){
   $('#adv-vol').addEventListener('toggle',()=>{if($('#adv-vol').open)Tr.log('advanced_open',{what:'volume'})});
   $('#adv-incl').addEventListener('toggle',()=>{if($('#adv-incl').open)Tr.log('advanced_open',{what:'incl'})});
   $('#adv-stair').addEventListener('toggle',()=>{if($('#adv-stair').open)Tr.log('advanced_open',{what:'stair'})});
-  $('#next-step').addEventListener('click',()=>{const n=$('#next-step')._n;if(!n)return;if(n.cta){openContact('simulation');return}if(n.open&&!$('#refine').open)$('#refine').open=true;const el=$(n.sel);if(el){el.scrollIntoView({behavior:reduceMotion?'auto':'smooth',block:'center'});setTimeout(()=>el.focus({preventScroll:true}),380)}});
+  $('#next-step').addEventListener('click',()=>{const n=$('#next-step')._n;if(!n)return;if(n.cta){openContact('simulation');return}if(n.open&&!$('#refine').open)$('#refine').open=true;const el=$(n.sel);if(el){frReveal(el);setTimeout(()=>{el.scrollIntoView({behavior:reduceMotion?'auto':'smooth',block:'center'});setTimeout(()=>el.focus({preventScroll:true}),380)},80)}});
   $('#cad-more').addEventListener('click',()=>openTeaser('relocalisation'));
   $('#b-contact').addEventListener('click',()=>openContact('simulation'));
   $('#book-link').addEventListener('click',()=>{Tr.log('contact_open',{ctx:'booking'});Tr.flush()});
@@ -662,7 +687,7 @@ function whyHtml(k){
 document.addEventListener('click',e=>{
   const w=e.target.closest&&e.target.closest('[data-why]');
   if(w){const k=w.dataset.why,p=document.getElementById('why-'+k),open=p.hidden;p.hidden=!open;if(open)p.innerHTML=whyHtml(k);w.setAttribute('aria-expanded',String(open));if(open)Tr.log('advanced_open',{what:'why:'+k});return}
-  if(e.target.closest&&e.target.closest('#est-edit')){const d=$('#refine');if(d&&!d.open)d.open=true;const el=$('[data-k="transporteurs"]');if(el){el.scrollIntoView({behavior:reduceMotion?'auto':'smooth',block:'center'});setTimeout(()=>el.focus({preventScroll:true}),350)}}
+  if(e.target.closest&&e.target.closest('#est-edit')){const d=$('#refine');if(d&&!d.open)d.open=true;const el=$('[data-k="transporteurs"]');if(el){frReveal(el);setTimeout(()=>{el.scrollIntoView({behavior:reduceMotion?'auto':'smooth',block:'center'});setTimeout(()=>el.focus({preventScroll:true}),350)},80)}}
 });
 function update(k){
   if(k==='transporteurs'||k==='entrepots'||k==='volume'||k==='sites'){if(S.stockAuto)$('[data-k="stock"]').value=estStk(S)}
@@ -717,7 +742,7 @@ function update(k){
    if(r.hasG){tween(kv,r.net,v=>sgnR(v))}else{cancelAnimationFrame(kv._r);kv._v=null;kv.textContent='+ ••• €'}
    if(kv._s&&sg&&kv._s!==sg){kv.classList.remove('pop');void kv.offsetWidth;kv.classList.add('pop')}kv._s=sg;
    kv.classList.toggle('neg',r.hasG&&r.net<0);kv.classList.toggle('blank',!r.hasG);$('#key-card').classList.toggle('kc-empty',!r.hasG);
-   $('#g-msg').textContent=r.hasG?(r.net>0?`d’économies par an, à ${eur2(r.g)} la palette`:`par an : pas d’économie à ${eur2(r.g)} la palette`):'Glissez, ou saisissez votre montant : votre gain se révèle';
+   $('#g-msg').textContent=r.hasG?(r.net>0?`d’économies par an à ${eur2(r.g)}`:`par an : aucune économie à ${eur2(r.g)}`):'Votre gain apparaît ici';
    gz.classList.toggle('idle',!r.hasG);
    const fl=$('#g-fill');if(r.hasG){const a0=pc(r.seuil),b0=pc(r.g);fl.style.left=Math.min(a0,b0)+'%';fl.style.width=Math.abs(b0-a0)+'%';fl.classList.toggle('neg',r.g<r.seuil);fl.style.display=''}else fl.style.display='none'}
   const mx=Math.max(r.total,r.mp.total,1),seg=(vals,cls)=>vals.map((v,i)=>`<i style="width:${v/mx*100}%;background:var(${cls[i]})"></i>`).join('');
@@ -786,7 +811,7 @@ function openWelcome(after,ctx){
   const kindHtml=(ctx==='gate'||!p.kind)?`<fieldset class="kind"><legend>Vous êtes…</legend><div class="kind-g"><label class="kd"><input type="radio" name="kind" value="industriel" required${kd0==='industriel'?' checked':''}><span class="kd-b"><b>Industriel ou producteur</b><small>Je livre la distribution et je récupère mes palettes</small></span></label><label class="kd"><input type="radio" name="kind" value="distributeur"${kd0==='distributeur'?' checked':''}><span class="kd-b"><b>Distributeur</b><small>Je restitue des palettes à mes fournisseurs</small></span></label></div></fieldset><fieldset class="kind supp" id="fs-supp"${kd0==='industriel'?'':' hidden'}><legend>Vos expéditions</legend><div class="kind-g"><label class="kd"><input type="radio" name="supports" value="eur" checked><span class="kd-b"><b>J’expédie sur palettes EUR</b></span></label><label class="kd"><input type="radio" name="supports" value="loue"><span class="kd-b"><b>J’expédie sur palettes locatives (CHEP, LPR…)</b></span></label></div></fieldset>`:'';
   openModal(`<h2>${esc(T[0])}</h2><p>${esc(T[1])}</p>
   <form id="f-w" style="display:flex;flex-direction:column;gap:12px">${kindHtml}<div class="g2"><label>Prénom<div class="inp"><input name="first" required minlength="2" autocomplete="given-name" value="${esc(p.first||'')}"></div></label><label>Nom<div class="inp"><input name="last" required minlength="2" autocomplete="family-name" value="${esc(p.last||'')}"></div></label></div>
-  <label>Société<div class="inp"><input name="company" required minlength="2" autocomplete="organization" value="${esc(p.company||'')}"></div></label><label>E-mail professionnel<div class="inp"><input name="email" type="email" autocomplete="email" value="${esc(p.email||'')}"></div></label>
+  <label>Société<div class="inp"><input name="company" required minlength="2" autocomplete="organization" value="${esc(p.company||'')}"></div></label><label>E-mail professionnel<div class="inp"><input name="email" type="email" required autocomplete="email" value="${esc(p.email||'')}"></div></label>
   <button class="btn primary" type="submit">${ctx==='gate'?'Accéder au simulateur':'Continuer'}</button><p class="legal">MagicPallet conserve votre identité, vos saisies et les pages consultées dans cet espace afin de préparer votre étude chiffrée. Vous pouvez demander leur suppression à ${CONTACT.mail}.</p></form>`,ctx==='gate');
   const fsS=$('#fs-supp');if(fsS)$$('#f-w input[name=kind]').forEach(r=>r.addEventListener('change',()=>{const c=$('#f-w input[name=kind]:checked');fsS.hidden=!c||c.value!=='industriel'}));
   $('#f-w').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);
