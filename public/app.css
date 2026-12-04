@@ -828,3 +828,5 @@ table.tbl tr.r:focus-visible{outline:3px solid var(--mint)}
 @media (max-width:760px){.fs[data-key=gestion] .card.kc .gauge .band b{display:none!important}}
 .mbar .mb-c small{font-size:11px}.mbar .mb-c b{font-size:15px}
 @media (max-width:420px){.mbar{gap:8px}.mbar .mb-c{display:block!important;margin-left:auto;margin-right:0}.mbar .btn.sm{padding-left:12px;padding-right:12px}}
+
+.fs[data-key=gestion]:not([data-s=active]) .fs-c{border-color:var(--mint)}
